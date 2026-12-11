@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import handler from './extract';
+import handler, { FIELD_IDS } from './extract';
+import { CHECKLISTS } from '../src/lib/logic/checklists';
+
 
 function createResponse() {
   const state: {
@@ -72,5 +74,19 @@ describe('extract API request handling', () => {
     }, response);
     expect(state.status).toBe(429);
     expect(state.body).toEqual({ error: { code: 'RATE_LIMITED' } });
+  });
+});
+
+describe('FIELD_IDS synchronization', () => {
+  it('contains every checklist field id', () => {
+    const checklistIds = new Set<string>();
+    for (const fields of Object.values(CHECKLISTS)) {
+      for (const field of fields) {
+        checklistIds.add(field.id);
+      }
+    }
+    for (const id of checklistIds) {
+      expect(FIELD_IDS).toContain(id);
+    }
   });
 });
