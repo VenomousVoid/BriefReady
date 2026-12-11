@@ -2,9 +2,11 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import { BriefProvider } from './context/BriefContext';
 import PastePage from './features/paste/PastePage';
 import MaskPlaceholder from './features/dhruv/MaskPlaceholder';
-import ReviewPlaceholder from './features/kunal/ReviewPlaceholder';
-import BriefPlaceholder from './features/kunal/BriefPlaceholder';
-import QuestionsPlaceholder from './features/kunal/QuestionsPlaceholder';
+import ReviewPage from './features/kunal/ReviewPage';
+import BriefPage from './features/kunal/BriefPage';
+import QuestionsPage from './features/kunal/QuestionsPage';
+import ClientReplyPage from './features/kunal/ClientReplyPage';
+import TestIntegration from './features/kunal/TestIntegration';
 
 const steps = [
   { path: '/', label: 'Paste' },
@@ -37,10 +39,12 @@ function AppLayout() {
       </header>
       <Routes>
         <Route path="/" element={<PastePage />} />
+        <Route path="/test" element={<TestIntegration />} />
         <Route path="/mask" element={<MaskPlaceholder />} />
-        <Route path="/review" element={<ReviewPlaceholder />} />
-        <Route path="/brief" element={<BriefPlaceholder />} />
-        <Route path="/questions" element={<QuestionsPlaceholder />} />
+        <Route path="/review" element={<ReviewPage />} />
+        <Route path="/brief" element={<BriefPage />} />
+        <Route path="/questions" element={<QuestionsPage />} />
+        <Route path="/reply" element={<ClientReplyPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <footer>Clearer projects start with clearer conversations.</footer>
