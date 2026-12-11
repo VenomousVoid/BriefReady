@@ -11,13 +11,8 @@ export default function ReviewPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!extractResponse) {
-      navigate('/');
-      return;
-    }
-
-    // Run audit if not already done
-    if (auditItems.length === 0) {
+    // Run audit if we have extractResponse but no audit items
+    if (extractResponse && auditItems.length === 0) {
       const items = audit(extractResponse);
       setAuditItems(items);
       const questions = buildQuestions(items);
@@ -25,17 +20,21 @@ export default function ReviewPage() {
     }
 
     setLoading(false);
-  }, [extractResponse, auditItems.length, setAuditItems, setQuestions, navigate]);
+  }, [extractResponse, auditItems.length, setAuditItems, setQuestions]);
 
   function continueToBrief() {
     navigate('/brief');
   }
 
-  if (loading) {
+  if (loading || !extractResponse) {
     return (
       <main className="page-content placeholder-page">
         <p className="eyebrow">Step 3 · Review</p>
-        <h1>Analyzing...</h1>
+        <h1>No data yet.</h1>
+        <p className="intro">Go to home and paste a request, or click the button below to load test data.</p>
+        <button className="primary-button" onClick={() => navigate('/test')}>
+          Load Test Data
+        </button>
       </main>
     );
   }

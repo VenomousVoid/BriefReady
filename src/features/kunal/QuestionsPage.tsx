@@ -9,10 +9,8 @@ export default function QuestionsPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (questions.length === 0) {
-      navigate('/');
-    }
-  }, [questions.length, navigate]);
+    // No redirect - allow viewing even without questions
+  }, [questions.length]);
 
   function handleAnswerChange(questionId: string, answer: string) {
     setQuestions(
@@ -75,7 +73,16 @@ export default function QuestionsPage() {
   }
 
   if (questions.length === 0) {
-    return null;
+    return (
+      <main className="page-content placeholder-page">
+        <p className="eyebrow">Step 5 · Questions</p>
+        <h1>No questions yet.</h1>
+        <p className="intro">Go to home and paste a request, or click the button below to load test data.</p>
+        <button className="primary-button" onClick={() => navigate('/test')}>
+          Load Test Data
+        </button>
+      </main>
+    );
   }
 
   const mustQuestions = questions.filter((q) => q.tier === 'must');

@@ -10,12 +10,15 @@ export default function MaskPlaceholder() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!rawText) {
-      navigate('/');
-    }
-  }, [rawText, navigate]);
+    // Allow viewing mask page even without text
+  }, [rawText]);
 
   async function skipMaskingAndContinue() {
+    if (!rawText) {
+      setError('Please go to home and paste a request first, or use the Load Test Data button.');
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
@@ -67,14 +70,31 @@ export default function MaskPlaceholder() {
         </div>
       )}
 
-      <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'center' }}>
-        <button 
-          className="primary-button" 
-          onClick={skipMaskingAndContinue}
-          disabled={loading}
-        >
-          {loading ? 'Processing...' : 'Skip Masking & Continue →'}
-        </button>
+      <div style={{ marginTop: '2rem', display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+        {rawText ? (
+          <button 
+            className="primary-button" 
+            onClick={skipMaskingAndContinue}
+            disabled={loading}
+          >
+            {loading ? 'Processing...' : 'Skip Masking & Continue →'}
+          </button>
+        ) : (
+          <>
+            <button 
+              className="primary-button" 
+              onClick={() => navigate('/')}
+            >
+              ← Go to Home
+            </button>
+            <button 
+              className="primary-button" 
+              onClick={() => navigate('/test')}
+            >
+              Load Test Data
+            </button>
+          </>
+        )}
       </div>
 
       <p className="helper-text">
