@@ -10,15 +10,12 @@ export default function BriefPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (auditItems.length === 0) {
-      navigate('/');
-      return;
+    // Generate brief from audit items if available
+    if (auditItems.length > 0) {
+      const generated = buildBrief(auditItems);
+      setBriefText(generated);
     }
-
-    // Generate brief from audit items
-    const generated = buildBrief(auditItems);
-    setBriefText(generated);
-  }, [auditItems, navigate]);
+  }, [auditItems]);
 
   async function copyToClipboard() {
     try {
@@ -34,11 +31,15 @@ export default function BriefPage() {
     navigate('/questions');
   }
 
-  if (!briefText) {
+  if (!briefText && auditItems.length === 0) {
     return (
       <main className="page-content placeholder-page">
         <p className="eyebrow">Step 4 · Brief</p>
-        <h1>Generating...</h1>
+        <h1>No data yet.</h1>
+        <p className="intro">Go to home and paste a request, or click the button below to load test data.</p>
+        <button className="primary-button" onClick={() => navigate('/test')}>
+          Load Test Data
+        </button>
       </main>
     );
   }
