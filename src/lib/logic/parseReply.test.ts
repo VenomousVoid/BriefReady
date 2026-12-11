@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { parseReply } from './parseReply';
+import type { Question, AuditItem } from '../../types';
+
+describe('parseReply', () => {
+  it('should extract answers from client reply', () => {
+    const questions: Question[] = [
+      {
+        id: 'q1',
+        fieldId: 'timeline',
+        text: 'When do you need this?',
+        options: ['Within 1 week', '2-3 weeks', 'About a month'],
+        tier: 'must',
+      },
+      {
+        id: 'q2',
+        fieldId: 'style',
+        text: 'What style do you prefer?',
+        options: ['Minimal and light', 'Dark and premium', 'Bold and colourful'],
+        tier: 'should',
+      },
+    ];
+
+    const currentAuditItems: AuditItem[] = [
+      {
+        id: 'timeline',
+        field: 'timeline',
+        title: 'Timeline',
+        label: 'Missing',
+        source: 'checklist',
+      },
+    ];
+
+    const replyText = `
+      Hi! Thanks for the questions.
+      I need it within 1 week if possible.
+      I prefer a minimal and light style.
+    `;
+
+    const { updatedItems, answeredQuestions } = parseReply(
+      replyText,
+      questions,
+      currentAuditItems
+    );
+
+    expect(answeredQuestions).toHaveLength(2);
+    expect(answeredQuestions[0].answer).toBe('Within 1 week');
+    expect(answeredQuestions[1].answer).toBe('Minimal and light');
+
+    const timelineItem = updatedItems.find((item) => item.field === 'timeline');
+    expect(timelineItem?.label).toBe('Confirmed');
+    expect(timelineItem?.value).toBe('Within 1 week');
+    expect(timelineItem?.source).toBe('client_reply');
+  });
+
+  it('should handle replies with no matching answers', () => {
+    const questions: Question[] = [
+      {
+        id: 'q1',
+        fieldId: 'budget',
+        text: 'What is your budget?',
+        options: ['Under $1000', '$1000-$5000', 'Over $5000'],
+        tier: 'must',
+      },
+    ];
+
+    const currentAuditItems: AuditItem[] = [];
+    const replyText = 'I am not sure about the budget yet.';
+
+    const { answeredQuestions } = parseReply(replyText, questions, currentAuditItems);
+
+    expect(answeredQuestions).toHaveLength(0);
+  });
+
+  it('should preserve existing audit items', () => {
+    const questions: Question[] = [];
+    const currentAuditItems: AuditItem[] = [
+      {
+        id: 'existing',
+        field: 'website',
+        title: 'Website',
+        label: 'Confirmed',
+        value: 'Modern website',
+        source: 'request',
+      },
+    ];
+
+    const replyText = 'Thanks!';
+
+    const { updatedItems } = parseReply(replyText, questions, currentAuditItems);
+
+    expect(updatedItems).toHaveLength(1);
+    expect(updatedItems[0].id).toBe('existing');
+    expect(updatedItems[0].label).toBe('Confirmed');
+  });
+});
