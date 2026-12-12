@@ -1,8 +1,15 @@
 import type { AuditItem, ExtractResponse, Label, Question } from '../../types';
-import { CHECKLISTS } from './checklists';
+import {
+  findFieldTitle,
+  isContactDetailItem,
+  isDeferredItem,
+  normalizeExtractedResponse,
+} from './itemClassification';
 import { normalizeQuote } from './normalize';
 import { matchVague } from './vagueWords';
 import { verifyQuotes } from './verifyQuotes';
+
+const BOOKING_OR_FORM_RE = /\b(?:form|booking|appointment|reservation|schedule|calendar)\b/i;
 
 /**
  * Parse client reply text and match answers to questions
@@ -77,12 +84,13 @@ export function parseReply(
         value: answer,
         quote,
         source: 'client_reply',
+        deferred: false,
       };
     } else {
       updatedItems.push({
         id: question.id,
         field: question.fieldId,
-        title: question.text,
+        title: findFieldTitle(question.fieldId) ?? question.text,
         label: 'Confirmed',
         value: answer,
         quote,
@@ -94,17 +102,10 @@ export function parseReply(
   return { updatedItems, answeredQuestions };
 }
 
-function findFieldTitle(fieldId: string): string | undefined {
-  for (const checklist of Object.values(CHECKLISTS)) {
-    const field = checklist.find((candidate) => candidate.id === fieldId);
-    if (field) return field.title;
-  }
-  return undefined;
-}
-
 /**
  * Merge quote-verified items extracted from a free-text client reply into the checklist.
  * Failed quote checks stay Unclear and never confirm an item.
+ * Deferred items ("can wait", "later") are marked deferred and never treated as wanted.
  */
 export function mergeReplyItems(
   currentAuditItems: AuditItem[],
@@ -112,26 +113,68 @@ export function mergeReplyItems(
   replyMaskedText?: string,
   questions: Question[] = [],
 ): { updatedItems: AuditItem[]; answeredQuestions: Question[] } {
-  const verified = replyMaskedText === undefined
-    ? replyExtract
-    : verifyQuotes(replyExtract, replyMaskedText);
+  const verified = normalizeExtractedResponse(
+    replyMaskedText === undefined
+      ? replyExtract
+      : verifyQuotes(replyExtract, replyMaskedText),
+  );
   const updatedItems = [...currentAuditItems];
   const confirmedByField = new Map<string, string>();
 
   for (const [index, item] of verified.items.entries()) {
+    const deferred = isDeferredItem(item, replyMaskedText);
     const hasQuote = item.quote.trim().length > 0;
     const isVague = matchVague(`${item.text} ${item.quote}`) !== undefined;
-    const nextLabel: Label = !hasQuote || item.unclear || isVague ? 'Unclear' : 'Confirmed';
+    const nextLabel: Label = deferred || !hasQuote || item.unclear || isVague ? 'Unclear' : 'Confirmed';
 
     const existingIndex = item.field !== 'other'
       ? updatedItems.findIndex((candidate) => candidate.field === item.field)
       : updatedItems.findIndex((candidate) =>
-        candidate.id === item.id ||
-        normalizeQuote(candidate.title) === normalizeQuote(item.text),
+        candidate.field === 'other' &&
+        (candidate.id === item.id || normalizeQuote(candidate.title) === normalizeQuote(item.text)),
       );
 
     if (existingIndex !== -1) {
       const existing = updatedItems[existingIndex];
+
+      // A new phone/email contact detail must not overwrite a booking/form feature or unrelated field
+      if (
+        isContactDetailItem(item) &&
+        (
+          existing.field !== 'contact' ||
+          (
+            existing.label === 'Confirmed' &&
+            existing.value &&
+            BOOKING_OR_FORM_RE.test(existing.value) &&
+            !isContactDetailItem({ text: existing.value, quote: existing.quote ?? '', field: existing.field })
+          )
+        )
+      ) {
+        updatedItems.push({
+          id: item.id || `reply-contact-${index + 1}`,
+          field: 'other',
+          title: 'Contact details',
+          label: nextLabel,
+          value: item.text,
+          quote: item.quote,
+          source: 'client_reply',
+          ...(deferred ? { deferred: true } : {}),
+        });
+        continue;
+      }
+
+      if (deferred) {
+        updatedItems[existingIndex] = {
+          ...existing,
+          label: existing.label === 'Missing' ? 'Missing' : 'Unclear',
+          value: item.text,
+          quote: item.quote,
+          source: 'client_reply',
+          deferred: true,
+        };
+        continue;
+      }
+
       if (existing.source === 'client_reply' && existing.label === 'Confirmed' && nextLabel !== 'Confirmed') {
         continue;
       }
@@ -142,6 +185,7 @@ export function mergeReplyItems(
           value: item.text,
           quote: item.quote,
           source: 'client_reply',
+          deferred: false,
         };
         confirmedByField.set(existing.field, item.text);
       } else if (existing.label === 'Missing' || existing.label === 'Unclear') {
@@ -151,6 +195,7 @@ export function mergeReplyItems(
           value: item.text,
           quote: item.quote,
           source: 'client_reply',
+          deferred: false,
         };
       }
       continue;
@@ -165,8 +210,9 @@ export function mergeReplyItems(
       value: item.text,
       quote: item.quote,
       source: 'client_reply',
+      ...(deferred ? { deferred: true } : {}),
     });
-    if (nextLabel === 'Confirmed') {
+    if (!deferred && nextLabel === 'Confirmed') {
       confirmedByField.set(item.field, item.text);
     }
   }

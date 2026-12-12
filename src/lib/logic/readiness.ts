@@ -30,7 +30,9 @@ export function readiness(items: AuditItem[]): ReadinessResult {
     }
   }
 
-  for (const item of items) {
+  const activeItems = items.filter((item) => !item.deferred);
+
+  for (const item of activeItems) {
     const weights = fieldWeights.get(item.field);
     const price = weights?.price ?? 0;
     const time = weights?.time ?? 0;
@@ -61,12 +63,12 @@ export function readiness(items: AuditItem[]): ReadinessResult {
   });
 
   const score = totalWeight > 0 ? Math.round((settledWeight / totalWeight) * 100) : 0;
-  const settled = items.filter((i) => i.label === 'Confirmed' || i.label === 'Assumed').length;
+  const settled = activeItems.filter((i) => i.label === 'Confirmed' || i.label === 'Assumed').length;
 
   return {
     score,
     settled,
-    total: items.length,
+    total: activeItems.length,
     blockers,
   };
 }

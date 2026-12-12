@@ -3,7 +3,7 @@ import type { AuditItem } from '../../types';
 import { buildBrief } from './buildBrief';
 
 describe('buildBrief', () => {
-  it('includes only confirmed values as facts and separates assumptions', () => {
+  it('keeps actual values of Unclear items marked to confirm and excludes them from Confirmed', () => {
     const items: AuditItem[] = [
       {
         id: 'confirmed',
@@ -11,14 +11,34 @@ describe('buildBrief', () => {
         title: 'Deliverable',
         label: 'Confirmed',
         value: 'A cafe website',
+        quote: 'Need a cafe website',
         source: 'request',
       },
       {
-        id: 'unclear',
+        id: 'menu',
+        field: 'menu',
+        title: 'Menu',
+        label: 'Confirmed',
+        value: 'Menu',
+        quote: 'Menu',
+        source: 'request',
+      },
+      {
+        id: 'unclear-timeline',
         field: 'timeline',
         title: 'Timeline',
         label: 'Unclear',
         value: 'Ready by next week',
+        quote: 'next week',
+        source: 'request',
+      },
+      {
+        id: 'unclear-budget',
+        field: 'budget',
+        title: 'Budget',
+        label: 'Unclear',
+        value: 'Budget is flexible',
+        quote: 'Budget is flexible',
         source: 'request',
       },
       {
@@ -37,6 +57,16 @@ describe('buildBrief', () => {
         value: 'Mobile-friendly layout',
         source: 'user',
       },
+      {
+        id: 'deferred-hindi',
+        field: 'other',
+        title: 'Hindi version',
+        label: 'Unclear',
+        value: 'Hindi version later',
+        quote: 'Hindi version later',
+        source: 'client_reply',
+        deferred: true,
+      },
     ];
 
     const brief = buildBrief(items);
@@ -44,9 +74,19 @@ describe('buildBrief', () => {
 
     expect(brief).toContain('Draft, not a contract');
     expect(confirmedFacts).toContain('Deliverable: A cafe website');
+    expect(confirmedFacts).toContain('- Menu\n');
+    expect(confirmedFacts).not.toContain('Menu: Menu');
     expect(confirmedFacts).not.toContain('Ready by next week');
-    expect(brief).toContain('Timeline: To be confirmed');
+    expect(confirmedFacts).not.toContain('Budget is flexible');
+    expect(brief).toContain('Timeline: Ready by next week (to confirm)');
+    expect(brief).toContain('Budget: Budget is flexible (to confirm)');
     expect(brief).toContain('Hosting: To be confirmed');
     expect(brief).toContain('Assumptions\n- Responsive layout: Mobile-friendly layout');
+    expect(brief).not.toContain('Hindi version');
+    expect(brief).not.toContain('Need a cafe website');
+
+    const briefWithQuotes = buildBrief(items, { includeQuotes: true });
+    expect(briefWithQuotes).toContain('Need a cafe website');
+    expect(briefWithQuotes).toContain('next week');
   });
 });

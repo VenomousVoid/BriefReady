@@ -1,6 +1,47 @@
 import { COMMON_NON_NAME_WORDS, PATTERNS } from "./patterns.js";
 
 const NON_NAME_SET = new Set(COMMON_NON_NAME_WORDS.map((word) => word.toLowerCase()));
+const HONORIFIC_RE = /^(?:Mr|Mrs|Ms|Miss|Dr|Prof|Shri|Smt)\.?\s+/i;
+const TOKEN_KEY_RE = /^\[\[([A-Z_]+)_(\d+)\]\]$/;
+
+export const RESTORE_HISTORY = Symbol.for("briefready.restoreHistory");
+
+function stripHonorific(value) {
+  return value.trim().replace(HONORIFIC_RE, "").replace(/\s+/g, " ");
+}
+
+function getNameWords(value) {
+  return stripHonorific(value)
+    .split(/\s+/)
+    .filter((word) => word.length > 1 && !NON_NAME_SET.has(word.toLowerCase()));
+}
+
+function getAllNameWordsLower(value) {
+  return stripHonorific(value)
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+}
+
+function isBetterCanonicalName(candidate, current) {
+  if (!current) return true;
+  const candStripped = stripHonorific(candidate);
+  const currStripped = stripHonorific(current);
+  const candWords = candStripped.split(/\s+/).length;
+  const currWords = currStripped.split(/\s+/).length;
+  if (candWords !== currWords) return candWords > currWords;
+
+  const candHasHonorific = HONORIFIC_RE.test(candidate.trim());
+  const currHasHonorific = HONORIFIC_RE.test(current.trim());
+  if (candHasHonorific !== currHasHonorific) return !candHasHonorific;
+
+  const candCap = /^[A-Z]/.test(candStripped);
+  const currCap = /^[A-Z]/.test(currStripped);
+  if (candCap !== currCap) return candCap;
+
+  return false;
+}
+
 /**
  * maskText("Mail rahul@x.com", { enableOptional: ["AMOUNT"] })
  * returns { maskedText, tokenMap, findings }
@@ -9,15 +50,46 @@ const NON_NAME_SET = new Set(COMMON_NON_NAME_WORDS.map((word) => word.toLowerCas
  */
 export function maskText(text, options = {}) {
   const enableOptional = options.enableOptional || [];
-  const tokenMap = {};      // token -> original value
-  const valueToToken = {};  // "TYPE:value" -> token (same value = same token)
-  const counters = {};      // TYPE -> how many so far
+  const existingTokenMap = options.existingTokenMap || {};
+  const tokenMap = { ...existingTokenMap }; // token -> canonical value
+  const valueToToken = {};                  // "TYPE:value" -> token
+  const counters = {};                      // TYPE -> max number so far
   const findings = [];
+
+  // Seed counters and non-person valueToToken from existingTokenMap
+  const existingPersonEntries = [];
+  const existingCompanyValues = [];
+  const existingCustomValues = [];
+
+  for (const [token, val] of Object.entries(existingTokenMap)) {
+    const match = TOKEN_KEY_RE.exec(token);
+    if (!match || typeof val !== "string") continue;
+    const type = match[1];
+    const num = Number.parseInt(match[2], 10);
+    counters[type] = Math.max(counters[type] || 0, num);
+
+    const normalizedValue = val.trim();
+    if (type === "PERSON") {
+      existingPersonEntries.push({ token, value: normalizedValue });
+    } else if (type === "CUSTOM") {
+      valueToToken[`CUSTOM:${normalizedValue}`] = token;
+      existingCustomValues.push(normalizedValue);
+    } else {
+      valueToToken[`${type}:${normalizedValue.toLowerCase()}`] = token;
+      if (type === "COMPANY") {
+        existingCompanyValues.push(normalizedValue);
+      }
+    }
+  }
+
   let indexMap = Array.from({ length: text.length }, (_, index) => index);
-  function getToken(type, value, start, end) {
+
+  function getNonPersonToken(type, value, start, end) {
     const normalizedValue = value.trim();
-    const key = type + ":" +
-      (type === "PERSON" || type === "COMPANY" ? normalizedValue : normalizedValue.toLowerCase());
+    const key =
+      type +
+      ":" +
+      (type === "CUSTOM" ? normalizedValue : normalizedValue.toLowerCase());
     let token = valueToToken[key];
     if (!token) {
       counters[type] = (counters[type] || 0) + 1;
@@ -28,20 +100,26 @@ export function maskText(text, options = {}) {
     findings.push({ token, type, original: normalizedValue, start, end });
     return token;
   }
+
   let masked = text;
-  const customPatterns = (options.customValues || [])
-    .filter((value) => value.trim())
-    .map((value) => ({
-      type: "CUSTOM",
-      regex: new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
-    }));
-  for (const rule of [...customPatterns, ...PATTERNS]) {
-    if (rule.optional && !enableOptional.includes(rule.type)) continue;
+  const allCustomValues = [...new Set([...(options.customValues || []), ...existingCustomValues])]
+    .filter((value) => value.trim());
+  const customPatterns = allCustomValues.map((value) => ({
+    type: "CUSTOM",
+    regex: new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
+  }));
+
+  // Track provisional PERSON placeholders so we can merge name parts unambiguously
+  const personMatches = []; // { placeholder, original, start, end }
+  let personMatchCounter = 0;
+
+  function applyRule(rule) {
     const regex = new RegExp(rule.regex.source, rule.regex.flags);
     let updated = "";
     let updatedIndexMap = [];
     let copiedThrough = 0;
     let match;
+
     while ((match = regex.exec(masked)) !== null) {
       const matchStart = match.index;
       const matchEnd = matchStart + match[0].length;
@@ -52,63 +130,31 @@ export function maskText(text, options = {}) {
       const valueStart = matchStart + (rule.group ? match[0].lastIndexOf(value) : 0);
       const originalStart = indexMap[valueStart];
       const originalEnd = indexMap[valueStart + value.length - 1] + 1;
-      const token = getToken(rule.type, value, originalStart, originalEnd);
+
+      let replacementToken;
+      if (rule.type === "PERSON") {
+        const placeholder = `\uE000P${personMatchCounter++}\uE001`;
+        personMatches.push({
+          placeholder,
+          original: value.trim(),
+          start: originalStart,
+          end: originalEnd,
+        });
+        replacementToken = placeholder;
+      } else {
+        replacementToken = getNonPersonToken(rule.type, value, originalStart, originalEnd);
+      }
+
       const replacement = rule.group
         ? match[0].slice(0, valueStart - matchStart) +
-          token +
+          replacementToken +
           match[0].slice(valueStart - matchStart + value.length)
-        : token;
+        : replacementToken;
       updated += replacement;
       updatedIndexMap.push(...Array(replacement.length).fill(originalStart));
       copiedThrough = matchEnd;
       if (!regex.global) break;
       if (match[0] === "") regex.lastIndex += 1;
-    }
-
-    if (copiedThrough === 0) {
-      continue;
-    }
-    updated += masked.slice(copiedThrough);
-    updatedIndexMap.push(...indexMap.slice(copiedThrough));
-    masked = updated;
-    indexMap = updatedIndexMap;
-  }
-
-  const repeatedValues = findings.flatMap(({ type, original }) => {
-    if (type !== "PERSON" && type !== "COMPANY") return [];
-    if (type === "COMPANY") return [{ type, value: original }];
-
-    const name = original.replace(/^(?:Mr|Mrs|Ms|Miss|Dr|Prof|Shri|Smt)\.?\s+/i, "");
-    return [...new Set([original, ...name.split(/\s+/)])]
-      .filter((value) => value.length > 1 && !NON_NAME_SET.has(value.toLowerCase()))
-      .map((value) => ({ type, value }));
-  });
-  const seenValues = new Set();
-  for (const { type, value } of repeatedValues) {
-    const key = `${type}:${value.toLowerCase()}`;
-    if (seenValues.has(key)) continue;
-    seenValues.add(key);
-
-    const phrase = value.trim().split(/\s+/).map((part) =>
-      part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    ).join("[ \\t]+");
-    const regex = new RegExp(`\\b${phrase}\\b`, "gi");
-    let updated = "";
-    let updatedIndexMap = [];
-    let copiedThrough = 0;
-    let match;
-    while ((match = regex.exec(masked)) !== null) {
-      const matchStart = match.index;
-      const matchEnd = matchStart + match[0].length;
-      updated += masked.slice(copiedThrough, matchStart);
-      updatedIndexMap.push(...indexMap.slice(copiedThrough, matchStart));
-
-      const originalStart = indexMap[matchStart];
-      const originalEnd = indexMap[matchEnd - 1] + 1;
-      const token = getToken(type, match[0], originalStart, originalEnd);
-      updated += token;
-      updatedIndexMap.push(...Array(token.length).fill(originalStart));
-      copiedThrough = matchEnd;
     }
 
     if (copiedThrough > 0) {
@@ -118,6 +164,168 @@ export function maskText(text, options = {}) {
       indexMap = updatedIndexMap;
     }
   }
+
+  for (const rule of [...customPatterns, ...PATTERNS]) {
+    if (rule.optional && !enableOptional.includes(rule.type)) continue;
+    applyRule(rule);
+  }
+
+  // Repeat COMPANY values (from current findings and existingTokenMap)
+  const companyCandidates = [
+    ...existingCompanyValues,
+    ...findings.filter((f) => f.type === "COMPANY").map((f) => f.original),
+  ];
+  const seenCompanies = new Set();
+  for (const company of companyCandidates) {
+    const lower = company.toLowerCase();
+    if (seenCompanies.has(lower)) continue;
+    seenCompanies.add(lower);
+
+    const phrase = company
+      .trim()
+      .split(/\s+/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[ \\t]+");
+    applyRule({
+      type: "COMPANY",
+      regex: new RegExp(`\\b${phrase}\\b`, "gi"),
+    });
+  }
+
+  // Collect all PERSON full names and single-word parts (both existing and newly matched)
+  const allPersonStrings = [
+    ...existingPersonEntries.map((entry) => entry.value),
+    ...personMatches.map((entry) => entry.original),
+  ];
+
+  // Multi-word full names (e.g. "priya sharma")
+  const fullNameWordsMap = new Map(); // fullKey (lower) -> array of words (lower)
+  for (const nameStr of allPersonStrings) {
+    const stripped = stripHonorific(nameStr);
+    const words = stripped.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      const fullKey = words.join(" ");
+      if (!fullNameWordsMap.has(fullKey)) {
+        fullNameWordsMap.set(fullKey, words);
+      }
+    }
+  }
+
+  // Repeated PERSON matching in text:
+  // First match multi-word full names, then single-word name parts (longest first).
+  const fullPhrases = [
+    ...new Set(
+      allPersonStrings
+        .map((val) => stripHonorific(val))
+        .filter((val) => val.split(/\s+/).length >= 2),
+    ),
+  ];
+  const singlePartCandidates = [
+    ...new Set(
+      allPersonStrings.flatMap((val) => getNameWords(val)),
+    ),
+  ].sort((a, b) => b.length - a.length);
+
+  const seenRepeatedPerson = new Set();
+  for (const candidate of [...fullPhrases, ...singlePartCandidates]) {
+    const key = candidate.toLowerCase();
+    if (seenRepeatedPerson.has(key)) continue;
+    seenRepeatedPerson.add(key);
+
+    const phrase = candidate
+      .trim()
+      .split(/\s+/)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("[ \\t]+");
+    applyRule({
+      type: "PERSON",
+      regex: new RegExp(`\\b${phrase}\\b`, "gi"),
+    });
+  }
+
+  // Resolve entity key for any PERSON string
+  function getPersonEntityKey(nameStr) {
+    const words = getAllNameWordsLower(nameStr);
+    if (words.length >= 2) {
+      return `FULL:${words.join(" ")}`;
+    }
+    if (words.length === 1) {
+      const part = words[0];
+      const matchingFullKeys = [];
+      for (const [fullKey, fullWords] of fullNameWordsMap.entries()) {
+        if (fullWords.includes(part)) {
+          matchingFullKeys.push(fullKey);
+        }
+      }
+      if (matchingFullKeys.length === 1) {
+        return `FULL:${matchingFullKeys[0]}`;
+      }
+      return `SINGLE:${part}`;
+    }
+    return `RAW:${nameStr.trim().toLowerCase()}`;
+  }
+
+  // Assign existing PERSON tokens to entity keys first
+  const entityToToken = new Map();
+  for (const { token, value } of existingPersonEntries) {
+    const entityKey = getPersonEntityKey(value);
+    if (!entityToToken.has(entityKey)) {
+      entityToToken.set(entityKey, token);
+    }
+  }
+
+  // Assign/update tokens for matched PERSON occurrences in text order
+  const placeholderToToken = new Map();
+  for (const match of personMatches) {
+    const entityKey = getPersonEntityKey(match.original);
+    let token = entityToToken.get(entityKey);
+    if (!token) {
+      counters.PERSON = (counters.PERSON || 0) + 1;
+      token = `[[PERSON_${counters.PERSON}]]`;
+      entityToToken.set(entityKey, token);
+      tokenMap[token] = match.original;
+    } else if (isBetterCanonicalName(match.original, tokenMap[token])) {
+      tokenMap[token] = match.original;
+    }
+    placeholderToToken.set(match.placeholder, token);
+    findings.push({
+      token,
+      type: "PERSON",
+      original: match.original,
+      start: match.start,
+      end: match.end,
+    });
+  }
+
+  // Replace placeholders with resolved PERSON tokens
+  if (personMatches.length > 0) {
+    masked = masked.replace(/\uE000P(\d+)\uE001/g, (placeholder) => {
+      return placeholderToToken.get(placeholder) || placeholder;
+    });
+  }
+
+  // Sort findings by original position for deterministic occurrence order
+  findings.sort((a, b) => a.start - b.start);
+
+  // Build non-enumerable restore history so unhiding restores each occurrence's original spelling
+  const priorHistory = Array.isArray(existingTokenMap[RESTORE_HISTORY])
+    ? existingTokenMap[RESTORE_HISTORY]
+    : [];
+  const nextHistory = [
+    ...priorHistory,
+    {
+      maskedText: masked,
+      occurrences: findings.map((finding) => ({
+        token: finding.token,
+        original: finding.original,
+      })),
+    },
+  ];
+  Object.defineProperty(tokenMap, RESTORE_HISTORY, {
+    value: nextHistory,
+    enumerable: false,
+    configurable: true,
+  });
 
   return { maskedText: masked, tokenMap, findings };
 }

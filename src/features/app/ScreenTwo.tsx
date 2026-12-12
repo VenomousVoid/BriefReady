@@ -1,5 +1,7 @@
 import type { RefObject } from 'react';
 import type { Flag } from '../../lib/logic/flags';
+import { isDeferredItem } from '../../lib/logic/itemClassification';
+import { normalizeQuote } from '../../lib/logic/normalize';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
@@ -10,11 +12,11 @@ interface ScreenTwoProps {
   rawText: string;
   isSampleMode: boolean;
   manualFallback: boolean;
+  showQuotes: boolean;
   visibleAuditItems: AuditItem[];
   pendingQuestions: Question[];
   itemChanges: Record<string, ItemChangeTag>;
   tokenMap: Record<string, string>;
-  replyTokenMap: Record<string, string>;
   draftAnswers: Record<string, string>;
   otherDrafts: Record<string, string>;
   readinessResult: ReadinessResult;
@@ -25,12 +27,43 @@ interface ScreenTwoProps {
   questionsCopyStatus: string;
   copyError: string;
   replyButtonRef: RefObject<HTMLButtonElement | null>;
+  onToggleShowQuotes: (checked: boolean) => void;
   onCopyBrief: () => void;
   onCopyQuestions: () => void;
   onSelectDraftAnswer: (questionId: string, answer: string) => void;
   onChangeOtherDraft: (questionId: string, value: string) => void;
   onUseAssumption: (question: Question) => void;
   onOpenReply: () => void;
+}
+
+const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
+  new: 'New',
+  answered: 'Answered',
+  changed: 'Updated',
+  deferred: 'Deferred',
+  covered: 'Unchanged',
+};
+
+function isSameDisplayText(a?: string, b?: string): boolean {
+  if (!a || !b) return false;
+  return normalizeQuote(a) === normalizeQuote(b);
+}
+
+function getUniqueFlagQuotes(flag: Flag, tokenMap: Record<string, string>): string[] {
+  const quotes = Array.isArray(flag.quote) ? flag.quote : [flag.quote];
+  const normalizedWhy = normalizeQuote(flag.why);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+
+  for (const rawQuote of quotes) {
+    const restored = restore(rawQuote, tokenMap).trim();
+    const norm = normalizeQuote(restored).replace(/[.!?,;:]+$/g, '');
+    if (!norm || seen.has(norm)) continue;
+    if (normalizedWhy.includes(norm)) continue;
+    seen.add(norm);
+    unique.push(restored);
+  }
+  return unique;
 }
 
 export function OriginalRequest({ text }: { text: string }) {
@@ -41,11 +74,11 @@ export function ScreenTwo({
   rawText,
   isSampleMode,
   manualFallback,
+  showQuotes,
   visibleAuditItems,
   pendingQuestions,
   itemChanges,
   tokenMap,
-  replyTokenMap,
   draftAnswers,
   otherDrafts,
   readinessResult,
@@ -56,6 +89,7 @@ export function ScreenTwo({
   questionsCopyStatus,
   copyError,
   replyButtonRef,
+  onToggleShowQuotes,
   onCopyBrief,
   onCopyQuestions,
   onSelectDraftAnswer,
@@ -63,13 +97,14 @@ export function ScreenTwo({
   onUseAssumption,
   onOpenReply,
 }: ScreenTwoProps) {
-  const confirmed = visibleAuditItems.filter((item) => item.label === 'Confirmed');
-  const unclear = visibleAuditItems.filter((item) => item.label === 'Unclear');
-  const notMentioned = visibleAuditItems.filter((item) => item.label === 'Missing');
-  const assumed = visibleAuditItems.filter((item) => item.label === 'Assumed');
+  const confirmed = visibleAuditItems.filter((item) => item.label === 'Confirmed' && !item.deferred);
+  const unclear = visibleAuditItems.filter((item) => item.label === 'Unclear' && !item.deferred);
+  const notMentioned = visibleAuditItems.filter((item) => item.label === 'Missing' && !item.deferred);
+  const assumed = visibleAuditItems.filter((item) => item.label === 'Assumed' && !item.deferred);
+  const deferred = visibleAuditItems.filter((item) => Boolean(item.deferred));
 
   const deliverables = extractResponse?.items.filter(
-    (item) => item.category === 'deliverable' || item.category === 'feature',
+    (item) => (item.category === 'deliverable' || item.category === 'feature') && !isDeferredItem(item),
   ) ?? [];
   const responsibilities = extractResponse?.items.filter(
     (item) => item.category === 'responsibility',
@@ -77,11 +112,15 @@ export function ScreenTwo({
 
   return (
     <div className="screen-two">
+      <div className="screen-header-row">
+        <h1 className="page-title">Brief review</h1>
+        {isSampleMode && <span className="quiet-text">Sample data (not a real client)</span>}
+        {manualFallback && <span className="quiet-text">Manual checklist</span>}
+      </div>
+
       <section className="panel original-panel" aria-labelledby="original-heading">
         <div className="panel-header-row">
-          <h1 id="original-heading" className="panel-title">Original message</h1>
-          {isSampleMode && <span className="quiet-text">Sample data (not a real client)</span>}
-          {manualFallback && <span className="quiet-text">Manual checklist</span>}
+          <h2 id="original-heading" className="panel-title">Original message</h2>
         </div>
         <OriginalRequest text={rawText} />
       </section>
@@ -93,18 +132,32 @@ export function ScreenTwo({
               <h2 id="brief-heading" className="panel-title">Project brief</h2>
               <p className="panel-hint">Draft, not a contract.</p>
             </div>
-            <button className="btn btn-secondary" onClick={onCopyBrief} type="button">
-              Copy brief
-            </button>
+            <div className="panel-actions">
+              <label className="checkbox-label" htmlFor="show-quotes-toggle">
+                <input
+                  id="show-quotes-toggle"
+                  type="checkbox"
+                  checked={showQuotes}
+                  onChange={(event) => onToggleShowQuotes(event.target.checked)}
+                />
+                Show quotes
+              </label>
+              <button className="btn btn-secondary" onClick={onCopyBrief} type="button">
+                Copy brief
+              </button>
+            </div>
           </div>
           {briefCopyStatus && <p className="status-text" role="status">{briefCopyStatus}</p>}
           {copyError && <p className="error-text" role="alert">{copyError}</p>}
 
-          <AuditGroup heading="Confirmed" items={confirmed} itemChanges={itemChanges} emptyText="No confirmed items yet." />
-          <AuditGroup heading="Unclear" items={unclear} itemChanges={itemChanges} emptyText="No unclear items." />
-          <AuditGroup heading="Not mentioned" items={notMentioned} itemChanges={itemChanges} emptyText="Nothing missing." />
+          <AuditGroup heading="Confirmed" items={confirmed} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="No confirmed items yet." />
+          <AuditGroup heading="Unclear" items={unclear} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="No unclear items." />
+          <AuditGroup heading="Not mentioned" items={notMentioned} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="Nothing missing." />
           {assumed.length > 0 && (
-            <AuditGroup heading="Assumed" items={assumed} itemChanges={itemChanges} emptyText="No assumptions." />
+            <AuditGroup heading="Assumed" items={assumed} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="No assumptions." />
+          )}
+          {deferred.length > 0 && (
+            <AuditGroup heading="Deferred" items={deferred} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="Nothing deferred." />
           )}
         </section>
 
@@ -205,22 +258,29 @@ export function ScreenTwo({
         </section>
       </div>
 
-      <div className="center-action">
-        <button
-          className="btn btn-primary"
-          onClick={onOpenReply}
-          ref={replyButtonRef}
-          type="button"
-        >
-          Add client reply
-        </button>
-      </div>
-
       <details className="more-details">
-        <summary className="more-details-summary">More details</summary>
+        <summary className="btn btn-secondary more-details-summary">
+          <span>More details</span>
+          <svg
+            aria-hidden="true"
+            className="more-details-arrow"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+          >
+            <path
+              d="M4 6l4 4 4-4"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </summary>
         <div className="more-details-body">
           <section className="detail-block" aria-labelledby="readiness-detail-heading">
-            <h2 id="readiness-detail-heading" className="subsection-title">Readiness</h2>
+            <h3 id="readiness-detail-heading" className="subsection-title">Readiness</h3>
             <p className="detail-text">
               {readinessResult.score}% ready ({readinessResult.settled} of {readinessResult.total} items settled)
             </p>
@@ -238,17 +298,21 @@ export function ScreenTwo({
           </section>
 
           <section className="detail-block" aria-labelledby="flags-detail-heading">
-            <h2 id="flags-detail-heading" className="subsection-title">Flags</h2>
+            <h3 id="flags-detail-heading" className="subsection-title">Flags</h3>
             {flags.length > 0 ? (
               <ul className="detail-list">
-                {flags.map((flag, index) => (
-                  <li key={`${flag.kind}-${index}`}>
-                    <strong>{flag.kind === 'contradiction' ? 'Contradiction' : 'Open-ended scope'}:</strong> {flag.why}{' '}
-                    ({(Array.isArray(flag.quote) ? flag.quote : [flag.quote])
-                      .map((quote) => restore(quote, tokenMap))
-                      .join(' / ')})
-                  </li>
-                ))}
+                {flags.map((flag, index) => {
+                  const uniqueQuotes = showQuotes ? getUniqueFlagQuotes(flag, tokenMap) : [];
+                  return (
+                    <li key={`${flag.kind}-${index}`}>
+                      <strong className="item-title">
+                        {flag.kind === 'contradiction' ? 'Contradiction' : 'Open-ended scope'}:
+                      </strong>{' '}
+                      {flag.why}
+                      {uniqueQuotes.length > 0 ? ` (${uniqueQuotes.join(' / ')})` : ''}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="quiet-text">No contradictions or open-ended phrases detected.</p>
@@ -256,15 +320,21 @@ export function ScreenTwo({
           </section>
 
           <section className="detail-block" aria-labelledby="dod-detail-heading">
-            <h2 id="dod-detail-heading" className="subsection-title">Definition of Done</h2>
+            <h3 id="dod-detail-heading" className="subsection-title">Definition of Done</h3>
             {deliverables.length > 0 ? (
               <ul className="detail-list">
-                {deliverables.map((item, index) => (
-                  <li key={`${item.id}-${index}`}>
-                    <strong>{restore(item.text, tokenMap)}</strong>
-                    <blockquote className="item-quote">{restore(item.quote, tokenMap)}</blockquote>
-                  </li>
-                ))}
+                {deliverables.map((item, index) => {
+                  const restoredText = restore(item.text, tokenMap);
+                  const restoredQuote = restore(item.quote, tokenMap);
+                  return (
+                    <li key={`${item.id}-${index}`}>
+                      <strong className="item-title">{restoredText}</strong>
+                      {showQuotes && restoredQuote && !isSameDisplayText(restoredText, restoredQuote) && (
+                        <blockquote className="item-quote">{restoredQuote}</blockquote>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="quiet-text">No deliverables extracted.</p>
@@ -272,15 +342,21 @@ export function ScreenTwo({
           </section>
 
           <section className="detail-block" aria-labelledby="resp-detail-heading">
-            <h2 id="resp-detail-heading" className="subsection-title">Responsibilities</h2>
+            <h3 id="resp-detail-heading" className="subsection-title">Responsibilities</h3>
             {responsibilities.length > 0 ? (
               <ul className="detail-list">
-                {responsibilities.map((item, index) => (
-                  <li key={`${item.id}-${index}`}>
-                    <strong>{restore(item.text, tokenMap)}</strong>
-                    <blockquote className="item-quote">{restore(item.quote, tokenMap)}</blockquote>
-                  </li>
-                ))}
+                {responsibilities.map((item, index) => {
+                  const restoredText = restore(item.text, tokenMap);
+                  const restoredQuote = restore(item.quote, tokenMap);
+                  return (
+                    <li key={`${item.id}-${index}`}>
+                      <strong className="item-title">{restoredText}</strong>
+                      {showQuotes && restoredQuote && !isSameDisplayText(restoredText, restoredQuote) && (
+                        <blockquote className="item-quote">{restoredQuote}</blockquote>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="quiet-text">No responsibility details extracted.</p>
@@ -289,12 +365,12 @@ export function ScreenTwo({
 
           {scopeChanges.length > 0 && (
             <section className="detail-block" aria-labelledby="scope-detail-heading">
-              <h2 id="scope-detail-heading" className="subsection-title">Reply scope comparison</h2>
+              <h3 id="scope-detail-heading" className="subsection-title">Reply scope comparison</h3>
               <ul className="detail-list">
                 {scopeChanges.map((change, index) => (
                   <li key={`${change.field}-${index}`}>
-                    <strong>{change.field.replace(/[_-]/g, ' ')}</strong> ({change.kind}):{' '}
-                    “{restore(change.quote, replyTokenMap)}”
+                    <strong className="item-title">{restore(change.title, tokenMap)}</strong> ({SCOPE_KIND_LABELS[change.kind]})
+                    {showQuotes && change.quote ? `: “${restore(change.quote, tokenMap)}”` : ''}
                     {change.previous ? ` (previously: ${restore(change.previous, tokenMap)})` : ''}
                   </li>
                 ))}
@@ -303,6 +379,17 @@ export function ScreenTwo({
           )}
         </div>
       </details>
+
+      <div className="center-action">
+        <button
+          className="btn btn-primary"
+          onClick={onOpenReply}
+          ref={replyButtonRef}
+          type="button"
+        >
+          Add client reply
+        </button>
+      </div>
     </div>
   );
 }
@@ -311,11 +398,13 @@ function AuditGroup({
   heading,
   items,
   itemChanges,
+  showQuotes,
   emptyText,
 }: {
   heading: string;
   items: AuditItem[];
   itemChanges: Record<string, ItemChangeTag>;
+  showQuotes: boolean;
   emptyText: string;
 }) {
   return (
@@ -325,17 +414,22 @@ function AuditGroup({
         <ul className="audit-list">
           {items.map((item) => {
             const changeTag = itemChanges[item.id];
+            const showValue = Boolean(item.value && !isSameDisplayText(item.title, item.value));
             return (
               <li className="audit-item" key={item.id}>
                 <div className="audit-item-top">
-                  <strong>{item.title}</strong>
+                  <strong className="item-title">{item.title}</strong>
                   {changeTag && <span className="change-tag">{changeTag}</span>}
                 </div>
-                {item.value && <p className="audit-value">{item.value}</p>}
-                {item.quote ? (
-                  <blockquote className="item-quote">{item.quote}</blockquote>
-                ) : (
-                  <p className="quiet-text">No direct quote in message.</p>
+                {showValue && <p className="audit-value">{item.value}</p>}
+                {showQuotes && (
+                  item.quote ? (
+                    <blockquote className="item-quote">{item.quote}</blockquote>
+                  ) : (
+                    item.label !== 'Missing' && (
+                      <p className="quiet-text">No direct quote in message.</p>
+                    )
+                  )
                 )}
               </li>
             );

@@ -205,4 +205,60 @@ describe('mergeReplyItems', () => {
     });
     expect(merged.answeredQuestions.map((q) => q.fieldId)).toContain('timeline');
   });
+
+  it('marks "can wait" and "later" reply items as deferred and never Confirmed', () => {
+    const currentAuditItems: AuditItem[] = [
+      { id: 'payments', field: 'payments', title: 'Online payments', label: 'Missing', source: 'checklist' },
+    ];
+    const replyText = 'We want an Instagram feed. Hindi version can wait. Online payments later.';
+    const extractedReply: ExtractResponse = {
+      projectType: 'website',
+      items: [
+        { id: 'ig', category: 'feature', field: 'other', text: 'Instagram feed', quote: 'Instagram feed', unclear: false },
+        { id: 'hindi', category: 'feature', field: 'other', text: 'Hindi version', quote: 'Hindi version', unclear: false },
+        { id: 'payments', category: 'feature', field: 'payments', text: 'Online payments later', quote: 'Online payments later', unclear: false },
+      ],
+    };
+
+    const merged = mergeReplyItems(currentAuditItems, extractedReply, replyText, []);
+
+    expect(merged.updatedItems.find((i) => i.id === 'ig')).toMatchObject({
+      label: 'Confirmed',
+      title: 'Instagram feed',
+    });
+    const hindi = merged.updatedItems.find((i) => i.id === 'hindi');
+    expect(hindi?.deferred).toBe(true);
+    expect(hindi?.label).not.toBe('Confirmed');
+
+    const payments = merged.updatedItems.find((i) => i.id === 'payments');
+    expect(payments?.deferred).toBe(true);
+    expect(payments?.label).not.toBe('Confirmed');
+  });
+
+  it('prevents a new phone number in a reply from overwriting unrelated fields or booking features', () => {
+    const currentAuditItems: AuditItem[] = [
+      { id: 'item-1', field: 'timeline', title: 'Timeline', label: 'Confirmed', value: 'June 15', quote: 'June 15', source: 'request' },
+      { id: 'contact', field: 'contact', title: 'Contact or booking', label: 'Confirmed', value: 'Online booking form', quote: 'online booking form', source: 'request' },
+    ];
+    const replyText = 'My new number is [[PHONE_2]].';
+    const extractedReply: ExtractResponse = {
+      projectType: 'website',
+      items: [
+        {
+          id: 'item-1',
+          category: 'responsibility',
+          field: 'timeline',
+          text: 'New number [[PHONE_2]]',
+          quote: 'new number is [[PHONE_2]]',
+          unclear: false,
+        },
+      ],
+    };
+
+    const merged = mergeReplyItems(currentAuditItems, extractedReply, replyText, []);
+
+    expect(merged.updatedItems.find((i) => i.field === 'timeline')?.value).toBe('June 15');
+    expect(merged.updatedItems.find((i) => i.field === 'contact')?.value).toBe('Online booking form');
+    expect(merged.updatedItems.some((i) => i.value === 'New number [[PHONE_2]]')).toBe(true);
+  });
 });

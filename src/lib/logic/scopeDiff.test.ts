@@ -138,9 +138,34 @@ describe('scopeDiff', () => {
       ],
     };
 
-    const diff = diffScope(agreed, later);
+    const covered = diffScope(agreed, later);
 
-    const covered = diff.find((d) => d.field === 'style');
-    expect(covered?.kind).toBe('covered');
+    const coveredItem = covered.find((d) => d.field === 'style');
+    expect(coveredItem?.kind).toBe('covered');
+  });
+
+  it('marks answers to Missing/Unclear as answered, new features as new, deferred as deferred, and includes field titles', () => {
+    const agreed: AuditItem[] = [
+      { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear', value: 'Quickly', quote: 'quickly', source: 'request' },
+      { id: 'contact', field: 'contact', title: 'Contact or booking', label: 'Missing', source: 'checklist' },
+      { id: 'menu', field: 'other', title: 'Menu', label: 'Confirmed', value: 'Menu', quote: 'Menu', source: 'request' },
+    ];
+
+    const later: ExtractResponse = {
+      projectType: 'website',
+      items: [
+        { id: 't', category: 'date', field: 'timeline', text: 'June 15', quote: 'June 15', unclear: false },
+        { id: 'c', category: 'feature', field: 'contact', text: 'Contact form', quote: 'contact form', unclear: false },
+        { id: 'ig', category: 'feature', field: 'other', text: 'Instagram feed', quote: 'Instagram feed', unclear: false },
+        { id: 'hi', category: 'feature', field: 'other', text: 'Hindi version', quote: 'Hindi version', unclear: false },
+      ],
+    };
+
+    const diff = diffScope(agreed, later, 'June 15, contact form, Instagram feed, Hindi version can wait.');
+
+    expect(diff.find((d) => d.field === 'timeline')).toMatchObject({ kind: 'answered', title: 'Timeline' });
+    expect(diff.find((d) => d.field === 'contact')).toMatchObject({ kind: 'answered', title: 'Contact or booking' });
+    expect(diff.find((d) => d.title === 'Instagram feed')).toMatchObject({ kind: 'new', title: 'Instagram feed' });
+    expect(diff.find((d) => d.title === 'Hindi version')).toMatchObject({ kind: 'deferred', title: 'Hindi version' });
   });
 });

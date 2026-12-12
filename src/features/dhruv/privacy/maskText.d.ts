@@ -3,6 +3,7 @@ import type { TokenType } from '../../../types';
 export interface MaskTextOptions {
   enableOptional?: string[];
   customValues?: string[];
+  existingTokenMap?: Record<string, string>;
 }
 
 export interface MaskFinding {

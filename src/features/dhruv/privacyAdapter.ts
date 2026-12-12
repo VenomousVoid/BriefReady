@@ -5,10 +5,12 @@ export function mask(
   rawText: string,
   maskAmounts = false,
   customValues: string[] = [],
+  existingTokenMap?: Record<string, string>,
 ): MaskResult {
   const result = maskText(rawText, {
     enableOptional: maskAmounts ? ['AMOUNT'] : [],
     customValues,
+    existingTokenMap,
   });
 
   return {

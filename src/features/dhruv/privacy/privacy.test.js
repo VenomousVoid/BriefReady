@@ -58,7 +58,7 @@ describe('privacy masking', () => {
     expect(restore(result.maskedText, result.tokenMap)).toBe(raw);
   });
 
-  it('masks repeated person names and name parts case-insensitively without matching inside words', () => {
+  it('masks repeated person names and name parts case-insensitively with one shared token and restores each occurrence spelling', () => {
     const raw = 'I am Aryan Mehta. Aryan Mehta, aryan mEhta, aryan and mEhta and Mehta, plus ARYAN; AryanMehta stays.';
     const result = maskText(raw);
 
@@ -66,9 +66,48 @@ describe('privacy masking', () => {
     expect(result.maskedText).not.toMatch(/\bAryan\b/i);
     expect(result.maskedText).not.toMatch(/\bMehta\b/i);
     expect(result.maskedText).toContain('AryanMehta');
-    expect(Object.values(result.tokenMap)).toEqual(
-      expect.arrayContaining(['Aryan Mehta', 'aryan mEhta', 'aryan', 'mEhta', 'ARYAN', 'Mehta'])
+    expect(Object.keys(result.tokenMap)).toEqual(['[[PERSON_1]]']);
+    expect(result.tokenMap['[[PERSON_1]]']).toBe('Aryan Mehta');
+  });
+
+  it('shares one token for Priya Sharma, Priya, and priya and restores each occurrence spelling', () => {
+    const raw = 'I am Priya Sharma. Priya will review, and email priya later.';
+    const result = maskText(raw);
+
+    expect(Object.keys(result.tokenMap)).toEqual(['[[PERSON_1]]']);
+    expect(result.tokenMap['[[PERSON_1]]']).toBe('Priya Sharma');
+    expect(result.maskedText).toBe('I am [[PERSON_1]]. [[PERSON_1]] will review, and email [[PERSON_1]] later.');
+    expect(restoreText(result.maskedText, result.tokenMap)).toBe(raw);
+    expect(restoreText('email [[PERSON_1]] later', result.tokenMap)).toBe('email priya later');
+  });
+
+  it('does not merge a name part that matches two different full names', () => {
+    const raw = 'I am Priya Sharma. Regards, Priya Patel. Ask Priya, Sharma, and Patel.';
+    const result = maskText(raw);
+
+    expect(result.tokenMap['[[PERSON_1]]']).toBe('Priya Sharma');
+    expect(result.tokenMap['[[PERSON_2]]']).toBe('Priya Patel');
+    expect(result.tokenMap['[[PERSON_3]]']).toBe('Priya');
+    expect(result.maskedText).toBe(
+      'I am [[PERSON_1]]. Regards, [[PERSON_2]]. Ask [[PERSON_3]], [[PERSON_1]], and [[PERSON_2]].',
     );
+    expect(restoreText(result.maskedText, result.tokenMap)).toBe(raw);
+  });
+
+  it('continues the request token map into a client reply with same person same token and new person new number', () => {
+    const request = 'I am Priya Sharma. Call me at 9876543210.';
+    const reqMask = mask(request);
+
+    const reply = 'Priya confirmed. Call Rohit Verma on 9988776655.';
+    const repMask = mask(reply, false, [], reqMask.tokenMap);
+
+    expect(repMask.maskedText).toBe('[[PERSON_1]] confirmed. Call [[PERSON_2]] on [[PHONE_2]].');
+    expect(repMask.tokenMap['[[PERSON_1]]']).toBe('Priya Sharma');
+    expect(repMask.tokenMap['[[PERSON_2]]']).toBe('Rohit Verma');
+    expect(repMask.tokenMap['[[PHONE_1]]']).toBe('9876543210');
+    expect(repMask.tokenMap['[[PHONE_2]]']).toBe('9988776655');
+    expect(restore(reqMask.maskedText, repMask.tokenMap)).toBe(request);
+    expect(restore(repMask.maskedText, repMask.tokenMap)).toBe(reply);
   });
 
   it('masks repeated company names ignoring case and whole-word boundaries', () => {

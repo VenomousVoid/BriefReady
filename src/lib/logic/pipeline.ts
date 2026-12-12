@@ -2,6 +2,7 @@ import type { ExtractResponse, AuditItem, Question } from '../../types';
 import { createAbortError, extract, ExtractApiError, isAbortError } from '../api';
 import { verifyQuotes } from './verifyQuotes';
 import { audit } from './audit';
+import { normalizeExtractedResponse } from './itemClassification';
 import { buildQuestions } from './questions';
 import { readiness, type ReadinessResult } from './readiness';
 
@@ -53,7 +54,7 @@ export async function runPipeline(
 
   // Verify quotes
   onProgress?.('checking-quotes');
-  const verified = verifyQuotes(extractResponse, maskedText);
+  const verified = normalizeExtractedResponse(verifyQuotes(extractResponse, maskedText));
 
   // Audit
   const auditItems = audit(verified);

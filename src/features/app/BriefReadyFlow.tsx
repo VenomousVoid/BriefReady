@@ -5,6 +5,7 @@ import { ExtractApiError, isAbortError } from '../../lib/api';
 import { buildBrief } from '../../lib/brief/buildBrief';
 import { audit } from '../../lib/logic/audit';
 import { findFlags } from '../../lib/logic/flags';
+import { findFieldTitle } from '../../lib/logic/itemClassification';
 import { mergeReplyItems, parseReply } from '../../lib/logic/parseReply';
 import { runPipeline, type PipelineStage } from '../../lib/logic/pipeline';
 import { buildQuestions } from '../../lib/logic/questions';
@@ -55,13 +56,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [agreedItems, setAgreedItems] = useState<AuditItem[]>([]);
   const [scopeChanges, setScopeChanges] = useState<ScopeDiffItem[]>([]);
   const [itemChanges, setItemChanges] = useState<Record<string, ItemChangeTag>>({});
+  const [submittedTokenMap, setSubmittedTokenMap] = useState<Record<string, string> | null>(null);
+  const [showQuotes, setShowQuotes] = useState(false);
 
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [replyCustomValues, setReplyCustomValues] = useState<string[]>([]);
   const [selectedReplyText, setSelectedReplyText] = useState('');
-  const [replyTokenMap, setReplyTokenMap] = useState<Record<string, string>>({});
-  const [itemReplyTokenMaps, setItemReplyTokenMaps] = useState<Record<string, Record<string, string>>>({});
   const [revealedReplyTokens, setRevealedReplyTokens] = useState<Set<string>>(() => new Set());
   const [replyLoading, setReplyLoading] = useState(false);
   const [replyError, setReplyError] = useState('');
@@ -87,12 +88,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       : mask(rawText, maskAmounts, customValues),
     [rawText, maskAmounts, customValues, isSampleMode],
   );
+
+  const tokenMap = submittedTokenMap ?? requestMask.tokenMap;
+
   const replyMask = useMemo(
-    () => mask(replyText, false, replyCustomValues),
-    [replyText, replyCustomValues],
+    () => mask(replyText, false, replyCustomValues, tokenMap),
+    [replyText, replyCustomValues, tokenMap],
   );
 
-  const tokenMap = requestMask.tokenMap;
   const hasAnalysis = extractResponse !== null;
 
   const ready = useMemo(() => readiness(auditItems), [auditItems]);
@@ -101,6 +104,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     () => questions.filter((question) => {
       const item = auditItems.find((candidate) => candidate.field === question.fieldId);
       return item &&
+        !item.deferred &&
         (item.label === 'Missing' || item.label === 'Unclear' || item.label === 'Assumed') &&
         !question.answer;
     }),
@@ -110,22 +114,15 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     () => auditItems.map((item) => ({
       ...item,
       title: restore(item.title, tokenMap),
-      value: item.value === undefined
-        ? undefined
-        : restore(
-            item.value,
-            item.source === 'client_reply' ? (itemReplyTokenMaps[item.id] ?? replyTokenMap) : tokenMap,
-          ),
-      quote: item.quote === undefined
-        ? undefined
-        : restore(
-            item.quote,
-            item.source === 'client_reply' ? (itemReplyTokenMaps[item.id] ?? replyTokenMap) : tokenMap,
-          ),
+      value: item.value === undefined ? undefined : restore(item.value, tokenMap),
+      quote: item.quote === undefined ? undefined : restore(item.quote, tokenMap),
     })),
-    [auditItems, tokenMap, replyTokenMap, itemReplyTokenMaps],
+    [auditItems, tokenMap],
   );
-  const generatedBrief = useMemo(() => buildBrief(visibleAuditItems), [visibleAuditItems]);
+  const generatedBrief = useMemo(
+    () => buildBrief(visibleAuditItems, { includeQuotes: showQuotes }),
+    [visibleAuditItems, showQuotes],
+  );
 
   useEffect(() => {
     return () => {
@@ -156,6 +153,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAgreedItems(sampleItems);
     setScopeChanges([]);
     setItemChanges({});
+    setSubmittedTokenMap(null);
+    setShowQuotes(false);
     setSampleMode(true);
     setManualFallback(false);
     setMaskAmounts(false);
@@ -167,8 +166,6 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setReplyText('');
     setReplyCustomValues([]);
     setSelectedReplyText('');
-    setReplyTokenMap({});
-    setItemReplyTokenMaps({});
     setRevealedReplyTokens(new Set());
     setDraftAnswers({});
     setOtherDrafts({});
@@ -196,9 +193,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAgreedItems([]);
     setScopeChanges([]);
     setItemChanges({});
+    setSubmittedTokenMap(null);
+    setShowQuotes(false);
     setManualFallback(false);
-    setReplyTokenMap({});
-    setItemReplyTokenMaps({});
     setCustomValues((current) => current.filter((item) => value.includes(item)));
     setRevealedTokens(new Set());
   }
@@ -229,6 +226,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
     const approved: MaskResult = { ...requestMask, maskedText: requestMask.maskedText };
     setMaskResult(approved);
+    setSubmittedTokenMap(null);
+    setShowQuotes(false);
     setRequestLoading(true);
     setProgressStage('reading');
     setRequestError('');
@@ -289,6 +288,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAgreedItems(items);
     setScopeChanges([]);
     setItemChanges({});
+    setSubmittedTokenMap(null);
+    setShowQuotes(false);
     setManualFallback(true);
     setRequestError('');
     setRequestRateLimited(false);
@@ -332,6 +333,28 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setSelectedReplyText('');
   }
 
+  function buildAnsweredScopeDiffs(
+    answeredQuestions: Question[],
+    existingDiff: ScopeDiffItem[],
+    updatedItems: AuditItem[],
+  ): ScopeDiffItem[] {
+    const existingFields = new Set(existingDiff.map((entry) => entry.field));
+    const additions: ScopeDiffItem[] = [];
+    for (const question of answeredQuestions) {
+      if (existingFields.has(question.fieldId)) continue;
+      const prev = agreedItems.find((item) => item.field === question.fieldId);
+      const updated = updatedItems.find((item) => item.field === question.fieldId);
+      additions.push({
+        kind: !prev ? 'new' : (prev.label === 'Missing' || prev.label === 'Unclear' ? 'answered' : 'changed'),
+        field: question.fieldId,
+        title: findFieldTitle(question.fieldId) ?? prev?.title ?? question.text,
+        quote: updated?.quote ?? question.answer ?? '',
+        ...(prev?.value ? { previous: prev.value } : {}),
+      });
+    }
+    return [...existingDiff, ...additions];
+  }
+
   async function submitReply(answersOnly = false) {
     if (!replyMask.maskedText.trim()) {
       setReplyError('Paste a client reply before submitting.');
@@ -345,7 +368,6 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     const runId = ++replyRunIdRef.current;
 
     const approved: MaskResult = { ...replyMask, maskedText: replyMask.maskedText };
-    setReplyTokenMap(approved.tokenMap);
     setReplyLoading(true);
     setProgressStage('reading');
     setReplyError('');
@@ -357,12 +379,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         if (controller.signal.aborted || replyRunIdRef.current !== runId) {
           return;
         }
+        setSubmittedTokenMap(approved.tokenMap);
         setItemChanges(computeItemChanges(auditItems, parsed.updatedItems));
         setAuditItems(parsed.updatedItems);
         setQuestions((current) => current.map((question) =>
           parsed.answeredQuestions.find((answer) => answer.id === question.id) ?? question
         ));
-        setScopeChanges([]);
+        setScopeChanges(buildAnsweredScopeDiffs(parsed.answeredQuestions, [], parsed.updatedItems));
         setReplyOpen(false);
         setReplyText('');
         setReplyCustomValues([]);
@@ -400,21 +423,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       }
 
       const changes = computeItemChanges(auditItems, merged.updatedItems);
+      setSubmittedTokenMap(approved.tokenMap);
       setItemChanges(changes);
-      setItemReplyTokenMaps((current) => {
-        const next = { ...current };
-        for (const item of merged.updatedItems) {
-          if (item.source === 'client_reply' && changes[item.id]) {
-            next[item.id] = approved.tokenMap;
-          }
-        }
-        return next;
-      });
       setAuditItems(merged.updatedItems);
       setQuestions((current) => current.map((question) =>
         answeredById.get(question.id) ?? question
       ));
-      setScopeChanges(diffScope(agreedItems, result.extractResponse));
+      const baseDiff = diffScope(agreedItems, result.extractResponse, approved.maskedText);
+      setScopeChanges(buildAnsweredScopeDiffs(parsed.answeredQuestions, baseDiff, merged.updatedItems));
       setReplyOpen(false);
       setReplyText('');
       setReplyCustomValues([]);
@@ -472,11 +488,11 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAgreedItems([]);
     setScopeChanges([]);
     setItemChanges({});
+    setSubmittedTokenMap(null);
+    setShowQuotes(false);
     setReplyText('');
     setReplyCustomValues([]);
     setSelectedReplyText('');
-    setReplyTokenMap({});
-    setItemReplyTokenMaps({});
     setRevealedReplyTokens(new Set());
     setReplyError('');
     setReplyRateLimited(false);
@@ -537,11 +553,11 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             rawText={rawText}
             isSampleMode={isSampleMode}
             manualFallback={manualFallback}
+            showQuotes={showQuotes}
             visibleAuditItems={visibleAuditItems}
             pendingQuestions={pendingQuestions}
             itemChanges={itemChanges}
             tokenMap={tokenMap}
-            replyTokenMap={replyTokenMap}
             draftAnswers={draftAnswers}
             otherDrafts={otherDrafts}
             readinessResult={ready}
@@ -552,6 +568,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             questionsCopyStatus={questionsCopyStatus}
             copyError={copyError}
             replyButtonRef={replyButtonRef}
+            onToggleShowQuotes={setShowQuotes}
             onCopyBrief={copyBrief}
             onCopyQuestions={copyQuestions}
             onSelectDraftAnswer={updateDraftAnswer}

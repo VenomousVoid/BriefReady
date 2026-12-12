@@ -60,9 +60,16 @@ export function ScreenOne({
 
   return (
     <div className="screen-one">
+      <div className="page-intro">
+        <h1 className="page-title">Make it make sense.</h1>
+        <p className="page-subtitle">
+          Paste your client&apos;s message to see what&apos;s clear, what&apos;s missing and what to ask next. Hidden values stay in your browser; only the masked preview is sent for analysis.
+        </p>
+      </div>
+
       <div className="two-col-grid">
         <section className="panel" aria-labelledby="input-heading">
-          <h1 id="input-heading" className="panel-title">Client message</h1>
+          <h2 id="input-heading" className="panel-title">Client message</h2>
           <label className="field-label" htmlFor="client-request">
             Paste or write the client request
           </label>

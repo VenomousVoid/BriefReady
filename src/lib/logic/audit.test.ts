@@ -47,4 +47,56 @@ describe('audit', () => {
     const payments = items.find((i) => i.id === 'payments');
     expect(payments?.label).toBe('Missing');
   });
+
+  it('treats phone/email lines as contact details (not responsibility) and approvals as responsibilities (not contact)', () => {
+    const items = audit({
+      projectType: 'website',
+      items: [
+        {
+          id: 'phone-line',
+          category: 'responsibility',
+          field: 'other',
+          text: 'Call [[PERSON_1]] on [[PHONE_1]]',
+          quote: 'Call [[PERSON_1]] on [[PHONE_1]]',
+          unclear: false,
+        },
+        {
+          id: 'approval-line',
+          category: 'feature',
+          field: 'contact',
+          text: '[[PERSON_1]] will approve the designs',
+          quote: '[[PERSON_1]] will approve the designs',
+          unclear: false,
+        },
+      ],
+    });
+
+    const phone = items.find((i) => i.id === 'phone-line');
+    expect(phone?.field).toBe('contact');
+    expect(phone?.title).toBe('Contact or booking');
+
+    const approval = items.find((i) => i.id === 'approval-line');
+    expect(approval?.field).toBe('other');
+    expect(approval?.label).toBe('Confirmed');
+  });
+
+  it('marks deferred items ("can wait", "later") as deferred and never Confirmed', () => {
+    const items = audit({
+      projectType: 'website',
+      items: [
+        {
+          id: 'hindi',
+          category: 'feature',
+          field: 'other',
+          text: 'Hindi version can wait',
+          quote: 'Hindi version can wait',
+          unclear: false,
+        },
+      ],
+    });
+
+    const hindi = items.find((i) => i.id === 'hindi');
+    expect(hindi?.deferred).toBe(true);
+    expect(hindi?.label).not.toBe('Confirmed');
+  });
 });

@@ -1,21 +1,26 @@
 import type { ExtractResponse, AuditItem } from '../../types';
 import { CHECKLISTS } from './checklists';
+import { isDeferredItem, normalizeExtractedResponse } from './itemClassification';
 import { matchVague } from './vagueWords';
 
 /**
  * Convert ExtractResponse into AuditItems, labeling each as Confirmed/Unclear/Missing
  */
 export function audit(response: ExtractResponse): AuditItem[] {
+  const normalized = normalizeExtractedResponse(response);
   const result: AuditItem[] = [];
-  const checklist = CHECKLISTS[response.projectType];
+  const checklist = CHECKLISTS[normalized.projectType];
   const usedFieldIds = new Set<string>();
 
   // Process extracted items
-  for (const item of response.items) {
-    usedFieldIds.add(item.field);
+  for (const item of normalized.items) {
+    const deferred = isDeferredItem(item);
+    if (!deferred) {
+      usedFieldIds.add(item.field);
+    }
 
     const isVague = matchVague(item.text + ' ' + item.quote) !== undefined;
-    const label = item.unclear || isVague ? 'Unclear' : 'Confirmed';
+    const label = deferred || item.unclear || isVague ? 'Unclear' : 'Confirmed';
 
     const field = checklist.find((f) => f.id === item.field);
     const title = field ? field.title : item.text;
@@ -28,6 +33,7 @@ export function audit(response: ExtractResponse): AuditItem[] {
       value: item.text,
       quote: item.quote,
       source: 'request',
+      ...(deferred ? { deferred: true } : {}),
     });
   }
 

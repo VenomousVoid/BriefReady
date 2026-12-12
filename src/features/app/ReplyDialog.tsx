@@ -96,7 +96,9 @@ export function ReplyDialog({
     }
   }
 
-  const tokenEntries = Object.entries(replyMask.tokenMap);
+  const tokenEntries = Object.entries(replyMask.tokenMap).filter(([token]) =>
+    replyMask.maskedText.includes(token),
+  );
 
   return (
     <dialog

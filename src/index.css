@@ -28,6 +28,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   font-size: 1rem;
+  font-weight: 400;
   color: var(--text);
   background: var(--bg);
 }
@@ -73,6 +74,34 @@ textarea {
   flex: 1;
 }
 
+.page-intro {
+  margin-bottom: 1.5rem;
+}
+
+.screen-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.page-subtitle {
+  margin: 0.45rem 0 0;
+  max-width: 68ch;
+  color: var(--text-muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
 .two-col-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -101,6 +130,13 @@ textarea {
   margin-bottom: 0.85rem;
 }
 
+.panel-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .panel-title {
   margin: 0;
   font-size: 1.25rem;
@@ -110,8 +146,14 @@ textarea {
 
 .subsection-title {
   margin: 0 0 0.5rem;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 700;
+  line-height: 1.35;
+}
+
+.item-title {
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .panel-hint,
@@ -119,13 +161,14 @@ textarea {
   margin: 0.25rem 0 0;
   color: var(--text-muted);
   font-size: 0.9375rem;
+  font-weight: 400;
 }
 
 .field-label {
   display: block;
   margin: 0.75rem 0 0.4rem;
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--text);
 }
 
@@ -138,6 +181,7 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 1rem;
+  font-weight: 400;
   line-height: 1.55;
 }
 
@@ -166,6 +210,7 @@ textarea {
   gap: 0.5rem;
   min-height: 44px;
   color: var(--text);
+  font-weight: 400;
   cursor: pointer;
 }
 
@@ -202,6 +247,7 @@ textarea {
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.9375rem;
+  font-weight: 400;
   line-height: 1.6;
 }
 
@@ -236,7 +282,7 @@ textarea {
   border: 1px solid transparent;
   cursor: pointer;
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-align: left;
 }
@@ -278,14 +324,14 @@ textarea {
   color: var(--text);
   background: var(--surface);
   border-color: var(--border);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .btn-option.is-selected {
   color: var(--accent);
   background: var(--surface-muted);
   border-color: var(--accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .chip-btn.is-revealed {
@@ -298,7 +344,7 @@ textarea {
   border-right: 1px solid var(--border);
   color: var(--text-muted);
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .primary-action-area {
@@ -348,7 +394,7 @@ textarea {
 }
 
 .error-title {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .error-actions {
@@ -378,13 +424,13 @@ textarea {
 .status-text {
   margin: 0.25rem 0 0.75rem;
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .error-text {
   margin: 0.25rem 0 0.75rem;
   color: var(--danger);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .audit-group {
@@ -423,11 +469,12 @@ textarea {
   background: var(--accent);
   border-radius: 4px;
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .audit-value {
   margin: 0.35rem 0 0;
+  font-weight: 400;
 }
 
 .item-quote {
@@ -436,13 +483,14 @@ textarea {
   background: var(--surface);
   border-left: 3px solid var(--accent);
   color: var(--text-muted);
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 
 .question-title {
   margin: 0 0 0.65rem;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .option-list {
@@ -455,36 +503,47 @@ textarea {
 }
 
 .center-action {
-  margin-top: 1.5rem;
+  margin-top: 1rem;
   display: flex;
   justify-content: center;
 }
 
 .more-details {
   margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.more-details-summary {
+  list-style: none;
+}
+
+.more-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-details-arrow {
+  transition: transform 0.15s ease;
+}
+
+.more-details[open] .more-details-arrow {
+  transform: rotate(180deg);
+}
+
+.more-details-body {
+  width: 100%;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  display: grid;
+  gap: 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
 }
 
-.more-details-summary {
-  min-height: 44px;
-  padding: 0.75rem 1.25rem;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.more-details-body {
-  padding: 0 1.25rem 1.25rem;
-  display: grid;
-  gap: 1rem;
-  border-top: 1px solid var(--border);
-}
-
 .detail-block {
-  padding-top: 0.75rem;
+  padding-top: 0.25rem;
 }
 
 .detail-text {
@@ -514,8 +573,10 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
+  .spinner,
+  .more-details-arrow {
     animation: none;
+    transition: none;
   }
 }
 
