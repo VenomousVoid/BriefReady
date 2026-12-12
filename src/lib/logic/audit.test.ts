@@ -99,4 +99,25 @@ describe('audit', () => {
     expect(hindi?.deferred).toBe(true);
     expect(hindi?.label).not.toBe('Confirmed');
   });
+
+  it('does not use Text and images as the title for Menu or Gallery even if extracted under field content', () => {
+    const items = audit({
+      projectType: 'website',
+      items: [
+        { id: 'menu', category: 'feature', field: 'content', text: 'Menu', quote: 'Menu', unclear: false },
+        { id: 'gallery', category: 'feature', field: 'content', text: 'Gallery', quote: 'gallery', unclear: false },
+      ],
+    });
+
+    const menu = items.find((i) => i.id === 'menu');
+    const gallery = items.find((i) => i.id === 'gallery');
+    expect(menu?.field).toBe('other');
+    expect(menu?.title).toBe('Menu');
+    expect(gallery?.field).toBe('other');
+    expect(gallery?.title).toBe('Gallery');
+
+    const contentField = items.find((i) => i.field === 'content');
+    expect(contentField?.title).toBe('Text and images');
+    expect(contentField?.label).toBe('Missing');
+  });
 });

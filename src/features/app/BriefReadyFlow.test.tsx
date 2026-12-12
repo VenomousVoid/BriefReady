@@ -89,27 +89,28 @@ describe('Two-screen UI rendering', () => {
     expect(markup).not.toContain('>B<');
   });
 
-  it('renders Screen 2 with hidden quotes by default, Show quotes toggle, More details button above Add client reply, deduplicated titles, and field titles in changes', () => {
+  it('renders Screen 2 Project brief as closed <details> rows with own item names, category/value/quote details, Expand all, and Include quotes when copying', () => {
     const items: AuditItem[] = [
       { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe site', quote: 'Need a modern cafe website', source: 'request' },
-      { id: 'menu', field: 'menu', title: 'Menu', label: 'Confirmed', value: 'Menu', quote: 'Menu', source: 'request' },
+      { id: 'menu', field: 'content', title: 'Text and images', label: 'Confirmed', value: 'Menu', quote: 'Menu', source: 'request' },
+      { id: 'gallery', field: 'content', title: 'Text and images', label: 'Confirmed', value: 'Gallery', quote: 'gallery', source: 'request' },
       { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear', value: 'Quickly', quote: 'quickly', source: 'request' },
       { id: 'budget', field: 'budget', title: 'Budget', label: 'Missing', source: 'checklist' },
-      { id: 'booking', field: 'contact', title: 'Contact or booking', label: 'Confirmed', value: 'Booking form', quote: 'booking form', source: 'client_reply' },
+      { id: 'booking', field: 'contact', title: 'Contact or booking', label: 'Confirmed', value: 'Online booking', quote: 'online booking', source: 'client_reply' },
     ];
     const questions: Question[] = [
       { id: 'q-budget', fieldId: 'budget', text: 'What is your budget?', options: ['Under $1000', '$1000-$5000'], tier: 'must' },
     ];
 
-    const hiddenQuotesMarkup = renderToStaticMarkup(
+    const markup = renderToStaticMarkup(
       createElement(ScreenTwo, {
         rawText: 'Need a website quickly, etc.',
         isSampleMode: false,
         manualFallback: false,
-        showQuotes: false,
+        includeQuotesWhenCopying: false,
         visibleAuditItems: items,
         pendingQuestions: questions,
-        itemChanges: { timeline: 'Answered', booking: 'New' },
+        itemChanges: { timeline: 'Updated', booking: 'New' },
         tokenMap: {},
         draftAnswers: {},
         otherDrafts: {},
@@ -117,13 +118,13 @@ describe('Two-screen UI rendering', () => {
         flags: [{ kind: 'open_ended', quote: 'etc.', why: 'Open-ended list (etc)' }],
         extractResponse: { projectType: 'website', items: [] },
         scopeChanges: [
-          { kind: 'answered', field: 'contact', title: 'Contact or booking', quote: 'booking form' },
+          { kind: 'answered', field: 'contact', title: 'Contact or booking', quote: 'online booking' },
         ],
         briefCopyStatus: '',
         questionsCopyStatus: '',
         copyError: '',
         replyButtonRef: { current: null },
-        onToggleShowQuotes: () => {},
+        onToggleIncludeQuotesWhenCopying: () => {},
         onCopyBrief: () => {},
         onCopyQuestions: () => {},
         onSelectDraftAnswer: () => {},
@@ -133,68 +134,39 @@ describe('Two-screen UI rendering', () => {
       }),
     );
 
-    expect(hiddenQuotesMarkup).toContain('Original message');
-    expect(hiddenQuotesMarkup).toContain('Confirmed');
-    expect(hiddenQuotesMarkup).toContain('Unclear');
-    expect(hiddenQuotesMarkup).toContain('Not mentioned');
-    expect(hiddenQuotesMarkup).toContain('Show quotes');
-    expect(hiddenQuotesMarkup).toContain('Copy brief');
-    expect(hiddenQuotesMarkup).toContain('Copy questions');
-    expect(hiddenQuotesMarkup).toContain('Add client reply');
-    expect(hiddenQuotesMarkup).toContain('Answered');
-    expect(hiddenQuotesMarkup).toContain('New');
-    expect(hiddenQuotesMarkup).toContain('<details class="more-details">');
-    expect(hiddenQuotesMarkup).toContain('More details');
-    expect(hiddenQuotesMarkup).not.toContain('<details class="more-details" open');
-    // More details sits above Add client reply
-    expect(hiddenQuotesMarkup.indexOf('More details')).toBeLessThan(
-      hiddenQuotesMarkup.indexOf('Add client reply'),
-    );
-    // Quotes hidden by default
-    expect(hiddenQuotesMarkup).not.toContain('<blockquote class="item-quote">');
-    expect(hiddenQuotesMarkup).not.toContain('Need a modern cafe website');
-    expect(hiddenQuotesMarkup).not.toContain('“booking form”');
-    // Deduplicated Menu title/value and Flag (etc)
-    expect(hiddenQuotesMarkup).not.toContain('<p class="audit-value">Menu</p>');
-    expect(hiddenQuotesMarkup).not.toContain('(etc) (etc.)');
-    // Field title shown instead of raw field id
-    expect(hiddenQuotesMarkup).toContain('Contact or booking');
+    expect(markup).toContain('Original message');
+    expect(markup).toContain('Confirmed');
+    expect(markup).toContain('Unclear');
+    expect(markup).toContain('Not mentioned');
+    expect(markup).toContain('Expand all');
+    expect(markup).toContain('Include quotes when copying');
+    expect(markup).not.toContain('Show quotes');
+    expect(markup).toContain('Copy brief');
+    expect(markup).toContain('Copy questions');
+    expect(markup).toContain('Add client reply');
+    expect(markup).toContain('Updated');
+    expect(markup).toContain('New');
+    expect(markup).toContain('<details class="brief-row-details">');
+    expect(markup).not.toContain('<details class="brief-row-details" open');
+    expect(markup).toContain('<details class="more-details">');
+    expect(markup).toContain('More details');
+    expect(markup).not.toContain('<details class="more-details" open');
+    expect(markup.indexOf('More details')).toBeLessThan(markup.indexOf('Add client reply'));
 
-    const shownQuotesMarkup = renderToStaticMarkup(
-      createElement(ScreenTwo, {
-        rawText: 'Need a website quickly, etc.',
-        isSampleMode: false,
-        manualFallback: false,
-        showQuotes: true,
-        visibleAuditItems: items,
-        pendingQuestions: questions,
-        itemChanges: { timeline: 'Answered', booking: 'New' },
-        tokenMap: {},
-        draftAnswers: {},
-        otherDrafts: {},
-        readinessResult: { score: 60, settled: 2, total: 4, blockers: [] },
-        flags: [{ kind: 'open_ended', quote: 'etc.', why: 'Open-ended list (etc)' }],
-        extractResponse: { projectType: 'website', items: [] },
-        scopeChanges: [
-          { kind: 'answered', field: 'contact', title: 'Contact or booking', quote: 'booking form' },
-        ],
-        briefCopyStatus: '',
-        questionsCopyStatus: '',
-        copyError: '',
-        replyButtonRef: { current: null },
-        onToggleShowQuotes: () => {},
-        onCopyBrief: () => {},
-        onCopyQuestions: () => {},
-        onSelectDraftAnswer: () => {},
-        onChangeOtherDraft: () => {},
-        onUseAssumption: () => {},
-        onOpenReply: () => {},
-      }),
-    );
+    // Closed summary shows item's own name for Menu, Gallery, Online booking (never Text and images for Menu/Gallery)
+    expect(markup).toContain('<strong class="item-title">Menu</strong>');
+    expect(markup).toContain('<strong class="item-title">Gallery</strong>');
+    expect(markup).toContain('<strong class="item-title">Online booking</strong>');
+    expect(markup).not.toContain('<strong class="item-title">Text and images</strong>');
 
-    expect(shownQuotesMarkup).toContain('<blockquote class="item-quote">Need a modern cafe website</blockquote>');
-    expect(shownQuotesMarkup).toContain('“booking form”');
-    expect(shownQuotesMarkup).not.toContain('(etc) (etc.)');
+    // Open body has category, value when differing from name, and quote or "No direct quote in message."
+    expect(markup).toContain('Category:</span> Contact or booking');
+    expect(markup).toContain('Value:</span> Cafe site');
+    expect(markup).not.toContain('Value:</span> Menu');
+    expect(markup).not.toContain('Value:</span> Online booking');
+    expect(markup).toContain('<blockquote class="item-quote">Need a modern cafe website</blockquote>');
+    expect(markup).toContain('No direct quote in message.');
+    expect(markup).not.toContain('(etc) (etc.)');
   });
 
   it('renders Screen 2 with cafe sample data cleanly and without logo or B mark', async () => {
@@ -219,7 +191,7 @@ describe('Two-screen UI rendering', () => {
         rawText: cafe.raw,
         isSampleMode: true,
         manualFallback: false,
-        showQuotes: false,
+        includeQuotesWhenCopying: false,
         visibleAuditItems: cafe.auditItems,
         pendingQuestions: sampleQuestions.filter((q) => {
           const item = cafe.auditItems.find((i) => i.field === q.fieldId);
@@ -237,7 +209,7 @@ describe('Two-screen UI rendering', () => {
         questionsCopyStatus: '',
         copyError: '',
         replyButtonRef: { current: null },
-        onToggleShowQuotes: () => {},
+        onToggleIncludeQuotesWhenCopying: () => {},
         onCopyBrief: () => {},
         onCopyQuestions: () => {},
         onSelectDraftAnswer: () => {},

@@ -93,6 +93,19 @@ export function isDeferredItem(
   return false;
 }
 
+const CONTENT_OWNERSHIP_RE = /\b(?:text|copy|copywriting|content|words|photos|images|pictures|assets|provide|providing|supply|write|writing|create|creating|send|sending)\b/i;
+const FEATURE_NOT_CONTENT_RE = /\b(?:menu|gallery|portfolio|testimonial|testimonials|faq|blog|catalog|catalogue|instagram|feed|slider|carousel|map|video|calendar)\b/i;
+const OWNERSHIP_VERB_RE = /\b(?:provide|providing|supply|write|writing|copywriting|create|creating|send|sending|ready|have\s+all)\b/i;
+
+export function isContentFieldMatch(item: Pick<ExtractedItem, 'text' | 'quote' | 'field'>): boolean {
+  const combined = `${item.text} ${item.quote}`.trim();
+  if (!combined) return false;
+  if (FEATURE_NOT_CONTENT_RE.test(combined) && !OWNERSHIP_VERB_RE.test(combined)) {
+    return false;
+  }
+  return CONTENT_OWNERSHIP_RE.test(combined);
+}
+
 export function normalizeExtractedItem(item: ExtractedItem): ExtractedItem {
   if (isContactDetailItem(item)) {
     return {
@@ -106,6 +119,12 @@ export function normalizeExtractedItem(item: ExtractedItem): ExtractedItem {
       ...item,
       category: 'responsibility',
       field: item.field === 'contact' ? 'other' : item.field,
+    };
+  }
+  if (item.field === 'content' && !isContentFieldMatch(item)) {
+    return {
+      ...item,
+      field: 'other',
     };
   }
   return item;

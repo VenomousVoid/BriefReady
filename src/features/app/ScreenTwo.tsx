@@ -1,6 +1,11 @@
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import type { Flag } from '../../lib/logic/flags';
-import { isDeferredItem } from '../../lib/logic/itemClassification';
+import {
+  findFieldTitle,
+  isContactDetailItem,
+  isContentFieldMatch,
+  isDeferredItem,
+} from '../../lib/logic/itemClassification';
 import { normalizeQuote } from '../../lib/logic/normalize';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
@@ -12,7 +17,7 @@ interface ScreenTwoProps {
   rawText: string;
   isSampleMode: boolean;
   manualFallback: boolean;
-  showQuotes: boolean;
+  includeQuotesWhenCopying: boolean;
   visibleAuditItems: AuditItem[];
   pendingQuestions: Question[];
   itemChanges: Record<string, ItemChangeTag>;
@@ -27,7 +32,7 @@ interface ScreenTwoProps {
   questionsCopyStatus: string;
   copyError: string;
   replyButtonRef: RefObject<HTMLButtonElement | null>;
-  onToggleShowQuotes: (checked: boolean) => void;
+  onToggleIncludeQuotesWhenCopying: (checked: boolean) => void;
   onCopyBrief: () => void;
   onCopyQuestions: () => void;
   onSelectDraftAnswer: (questionId: string, answer: string) => void;
@@ -49,21 +54,48 @@ function isSameDisplayText(a?: string, b?: string): boolean {
   return normalizeQuote(a) === normalizeQuote(b);
 }
 
-function getUniqueFlagQuotes(flag: Flag, tokenMap: Record<string, string>): string[] {
-  const quotes = Array.isArray(flag.quote) ? flag.quote : [flag.quote];
-  const normalizedWhy = normalizeQuote(flag.why);
-  const seen = new Set<string>();
-  const unique: string[] = [];
+interface BriefRowDisplay {
+  name: string;
+  category: string;
+  value?: string;
+}
 
-  for (const rawQuote of quotes) {
-    const restored = restore(rawQuote, tokenMap).trim();
-    const norm = normalizeQuote(restored).replace(/[.!?,;:]+$/g, '');
-    if (!norm || seen.has(norm)) continue;
-    if (normalizedWhy.includes(norm)) continue;
-    seen.add(norm);
-    unique.push(restored);
+function getBriefRowDisplay(item: AuditItem): BriefRowDisplay {
+  const checklistCategory = findFieldTitle(item.field);
+
+  // If an item was placed under Text and images (content) when it's not really content ownership (e.g. Menu, Gallery)
+  if (
+    item.field === 'content' &&
+    item.value &&
+    !isContentFieldMatch({ text: item.value, quote: item.quote ?? '', field: item.field })
+  ) {
+    return {
+      name: item.value,
+      category: 'Other',
+    };
   }
-  return unique;
+
+  // If a contact item is a short feature/method name (e.g. Online booking, Booking form, Contact form)
+  if (
+    item.field === 'contact' &&
+    item.value &&
+    item.value.length <= 40 &&
+    !isContactDetailItem({ text: item.value, quote: item.quote ?? '', field: item.field })
+  ) {
+    return {
+      name: item.value,
+      category: checklistCategory ?? 'Contact or booking',
+    };
+  }
+
+  const category = checklistCategory ?? (item.field === 'website' ? 'Deliverable' : 'Other');
+  const value = item.value && !isSameDisplayText(item.title, item.value) ? item.value : undefined;
+
+  return {
+    name: item.title,
+    category,
+    value,
+  };
 }
 
 export function OriginalRequest({ text }: { text: string }) {
@@ -74,7 +106,7 @@ export function ScreenTwo({
   rawText,
   isSampleMode,
   manualFallback,
-  showQuotes,
+  includeQuotesWhenCopying,
   visibleAuditItems,
   pendingQuestions,
   itemChanges,
@@ -89,7 +121,7 @@ export function ScreenTwo({
   questionsCopyStatus,
   copyError,
   replyButtonRef,
-  onToggleShowQuotes,
+  onToggleIncludeQuotesWhenCopying,
   onCopyBrief,
   onCopyQuestions,
   onSelectDraftAnswer,
@@ -102,6 +134,30 @@ export function ScreenTwo({
   const notMentioned = visibleAuditItems.filter((item) => item.label === 'Missing' && !item.deferred);
   const assumed = visibleAuditItems.filter((item) => item.label === 'Assumed' && !item.deferred);
   const deferred = visibleAuditItems.filter((item) => Boolean(item.deferred));
+
+  const briefItems = [...confirmed, ...unclear, ...notMentioned, ...assumed, ...deferred];
+  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set());
+
+  const allExpanded =
+    briefItems.length > 0 && briefItems.every((item) => expandedRowIds.has(item.id));
+
+  function toggleAllRows() {
+    if (allExpanded) {
+      setExpandedRowIds(new Set());
+    } else {
+      setExpandedRowIds(new Set(briefItems.map((item) => item.id)));
+    }
+  }
+
+  function handleRowToggle(itemId: string, isOpen: boolean) {
+    setExpandedRowIds((current) => {
+      if (current.has(itemId) === isOpen) return current;
+      const next = new Set(current);
+      if (isOpen) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  }
 
   const deliverables = extractResponse?.items.filter(
     (item) => (item.category === 'deliverable' || item.category === 'feature') && !isDeferredItem(item),
@@ -133,31 +189,76 @@ export function ScreenTwo({
               <p className="panel-hint">Draft, not a contract.</p>
             </div>
             <div className="panel-actions">
-              <label className="checkbox-label" htmlFor="show-quotes-toggle">
-                <input
-                  id="show-quotes-toggle"
-                  type="checkbox"
-                  checked={showQuotes}
-                  onChange={(event) => onToggleShowQuotes(event.target.checked)}
-                />
-                Show quotes
-              </label>
+              <button
+                className="btn btn-secondary"
+                disabled={briefItems.length === 0}
+                onClick={toggleAllRows}
+                type="button"
+              >
+                {allExpanded ? 'Collapse all' : 'Expand all'}
+              </button>
               <button className="btn btn-secondary" onClick={onCopyBrief} type="button">
                 Copy brief
               </button>
             </div>
           </div>
+          <div className="brief-copy-option">
+            <label className="checkbox-label" htmlFor="include-quotes-copy-toggle">
+              <input
+                id="include-quotes-copy-toggle"
+                type="checkbox"
+                checked={includeQuotesWhenCopying}
+                onChange={(event) => onToggleIncludeQuotesWhenCopying(event.target.checked)}
+              />
+              Include quotes when copying
+            </label>
+          </div>
           {briefCopyStatus && <p className="status-text" role="status">{briefCopyStatus}</p>}
           {copyError && <p className="error-text" role="alert">{copyError}</p>}
 
-          <AuditGroup heading="Confirmed" items={confirmed} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="No confirmed items yet." />
-          <AuditGroup heading="Unclear" items={unclear} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="No unclear items." />
-          <AuditGroup heading="Not mentioned" items={notMentioned} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="Nothing missing." />
+          <AuditGroup
+            heading="Confirmed"
+            items={confirmed}
+            itemChanges={itemChanges}
+            expandedRowIds={expandedRowIds}
+            onRowToggle={handleRowToggle}
+            emptyText="No confirmed items yet."
+          />
+          <AuditGroup
+            heading="Unclear"
+            items={unclear}
+            itemChanges={itemChanges}
+            expandedRowIds={expandedRowIds}
+            onRowToggle={handleRowToggle}
+            emptyText="No unclear items."
+          />
+          <AuditGroup
+            heading="Not mentioned"
+            items={notMentioned}
+            itemChanges={itemChanges}
+            expandedRowIds={expandedRowIds}
+            onRowToggle={handleRowToggle}
+            emptyText="Nothing missing."
+          />
           {assumed.length > 0 && (
-            <AuditGroup heading="Assumed" items={assumed} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="No assumptions." />
+            <AuditGroup
+              heading="Assumed"
+              items={assumed}
+              itemChanges={itemChanges}
+              expandedRowIds={expandedRowIds}
+              onRowToggle={handleRowToggle}
+              emptyText="No assumptions."
+            />
           )}
           {deferred.length > 0 && (
-            <AuditGroup heading="Deferred" items={deferred} itemChanges={itemChanges} showQuotes={showQuotes} emptyText="Nothing deferred." />
+            <AuditGroup
+              heading="Deferred"
+              items={deferred}
+              itemChanges={itemChanges}
+              expandedRowIds={expandedRowIds}
+              onRowToggle={handleRowToggle}
+              emptyText="Nothing deferred."
+            />
           )}
         </section>
 
@@ -301,18 +402,14 @@ export function ScreenTwo({
             <h3 id="flags-detail-heading" className="subsection-title">Flags</h3>
             {flags.length > 0 ? (
               <ul className="detail-list">
-                {flags.map((flag, index) => {
-                  const uniqueQuotes = showQuotes ? getUniqueFlagQuotes(flag, tokenMap) : [];
-                  return (
-                    <li key={`${flag.kind}-${index}`}>
-                      <strong className="item-title">
-                        {flag.kind === 'contradiction' ? 'Contradiction' : 'Open-ended scope'}:
-                      </strong>{' '}
-                      {flag.why}
-                      {uniqueQuotes.length > 0 ? ` (${uniqueQuotes.join(' / ')})` : ''}
-                    </li>
-                  );
-                })}
+                {flags.map((flag, index) => (
+                  <li key={`${flag.kind}-${index}`}>
+                    <strong className="item-title">
+                      {flag.kind === 'contradiction' ? 'Contradiction' : 'Open-ended scope'}:
+                    </strong>{' '}
+                    {flag.why}
+                  </li>
+                ))}
               </ul>
             ) : (
               <p className="quiet-text">No contradictions or open-ended phrases detected.</p>
@@ -323,18 +420,11 @@ export function ScreenTwo({
             <h3 id="dod-detail-heading" className="subsection-title">Definition of Done</h3>
             {deliverables.length > 0 ? (
               <ul className="detail-list">
-                {deliverables.map((item, index) => {
-                  const restoredText = restore(item.text, tokenMap);
-                  const restoredQuote = restore(item.quote, tokenMap);
-                  return (
-                    <li key={`${item.id}-${index}`}>
-                      <strong className="item-title">{restoredText}</strong>
-                      {showQuotes && restoredQuote && !isSameDisplayText(restoredText, restoredQuote) && (
-                        <blockquote className="item-quote">{restoredQuote}</blockquote>
-                      )}
-                    </li>
-                  );
-                })}
+                {deliverables.map((item, index) => (
+                  <li key={`${item.id}-${index}`}>
+                    <strong className="item-title">{restore(item.text, tokenMap)}</strong>
+                  </li>
+                ))}
               </ul>
             ) : (
               <p className="quiet-text">No deliverables extracted.</p>
@@ -345,18 +435,11 @@ export function ScreenTwo({
             <h3 id="resp-detail-heading" className="subsection-title">Responsibilities</h3>
             {responsibilities.length > 0 ? (
               <ul className="detail-list">
-                {responsibilities.map((item, index) => {
-                  const restoredText = restore(item.text, tokenMap);
-                  const restoredQuote = restore(item.quote, tokenMap);
-                  return (
-                    <li key={`${item.id}-${index}`}>
-                      <strong className="item-title">{restoredText}</strong>
-                      {showQuotes && restoredQuote && !isSameDisplayText(restoredText, restoredQuote) && (
-                        <blockquote className="item-quote">{restoredQuote}</blockquote>
-                      )}
-                    </li>
-                  );
-                })}
+                {responsibilities.map((item, index) => (
+                  <li key={`${item.id}-${index}`}>
+                    <strong className="item-title">{restore(item.text, tokenMap)}</strong>
+                  </li>
+                ))}
               </ul>
             ) : (
               <p className="quiet-text">No responsibility details extracted.</p>
@@ -370,7 +453,6 @@ export function ScreenTwo({
                 {scopeChanges.map((change, index) => (
                   <li key={`${change.field}-${index}`}>
                     <strong className="item-title">{restore(change.title, tokenMap)}</strong> ({SCOPE_KIND_LABELS[change.kind]})
-                    {showQuotes && change.quote ? `: “${restore(change.quote, tokenMap)}”` : ''}
                     {change.previous ? ` (previously: ${restore(change.previous, tokenMap)})` : ''}
                   </li>
                 ))}
@@ -398,13 +480,15 @@ function AuditGroup({
   heading,
   items,
   itemChanges,
-  showQuotes,
+  expandedRowIds,
+  onRowToggle,
   emptyText,
 }: {
   heading: string;
   items: AuditItem[];
   itemChanges: Record<string, ItemChangeTag>;
-  showQuotes: boolean;
+  expandedRowIds: Set<string>;
+  onRowToggle: (itemId: string, isOpen: boolean) => void;
   emptyText: string;
 }) {
   return (
@@ -414,23 +498,52 @@ function AuditGroup({
         <ul className="audit-list">
           {items.map((item) => {
             const changeTag = itemChanges[item.id];
-            const showValue = Boolean(item.value && !isSameDisplayText(item.title, item.value));
+            const display = getBriefRowDisplay(item);
             return (
               <li className="audit-item" key={item.id}>
-                <div className="audit-item-top">
-                  <strong className="item-title">{item.title}</strong>
-                  {changeTag && <span className="change-tag">{changeTag}</span>}
-                </div>
-                {showValue && <p className="audit-value">{item.value}</p>}
-                {showQuotes && (
-                  item.quote ? (
-                    <blockquote className="item-quote">{item.quote}</blockquote>
-                  ) : (
-                    item.label !== 'Missing' && (
+                <details
+                  className="brief-row-details"
+                  open={expandedRowIds.has(item.id)}
+                  onToggle={(event) => onRowToggle(item.id, event.currentTarget.open)}
+                >
+                  <summary className="brief-row-summary">
+                    <span className="brief-row-main">
+                      <strong className="item-title">{display.name}</strong>
+                      {changeTag && <span className="change-tag">{changeTag}</span>}
+                    </span>
+                    <svg
+                      aria-hidden="true"
+                      className="brief-row-chevron"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                    >
+                      <path
+                        d="M4 6l4 4 4-4"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </summary>
+                  <div className="brief-row-body">
+                    <p className="brief-detail-line">
+                      <span className="quiet-text">Category:</span> {display.category}
+                    </p>
+                    {display.value && (
+                      <p className="brief-detail-line">
+                        <span className="quiet-text">Value:</span> {display.value}
+                      </p>
+                    )}
+                    {item.quote?.trim() ? (
+                      <blockquote className="item-quote">{item.quote.trim()}</blockquote>
+                    ) : (
                       <p className="quiet-text">No direct quote in message.</p>
-                    )
-                  )
-                )}
+                    )}
+                  </div>
+                </details>
               </li>
             );
           })}

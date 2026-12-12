@@ -57,7 +57,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [scopeChanges, setScopeChanges] = useState<ScopeDiffItem[]>([]);
   const [itemChanges, setItemChanges] = useState<Record<string, ItemChangeTag>>({});
   const [submittedTokenMap, setSubmittedTokenMap] = useState<Record<string, string> | null>(null);
-  const [showQuotes, setShowQuotes] = useState(false);
+  const [includeQuotesWhenCopying, setIncludeQuotesWhenCopying] = useState(false);
 
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -120,8 +120,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     [auditItems, tokenMap],
   );
   const generatedBrief = useMemo(
-    () => buildBrief(visibleAuditItems, { includeQuotes: showQuotes }),
-    [visibleAuditItems, showQuotes],
+    () => buildBrief(visibleAuditItems, { includeQuotes: includeQuotesWhenCopying }),
+    [visibleAuditItems, includeQuotesWhenCopying],
   );
 
   useEffect(() => {
@@ -154,7 +154,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
-    setShowQuotes(false);
+    setIncludeQuotesWhenCopying(false);
     setSampleMode(true);
     setManualFallback(false);
     setMaskAmounts(false);
@@ -194,7 +194,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
-    setShowQuotes(false);
+    setIncludeQuotesWhenCopying(false);
     setManualFallback(false);
     setCustomValues((current) => current.filter((item) => value.includes(item)));
     setRevealedTokens(new Set());
@@ -227,7 +227,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     const approved: MaskResult = { ...requestMask, maskedText: requestMask.maskedText };
     setMaskResult(approved);
     setSubmittedTokenMap(null);
-    setShowQuotes(false);
+    setIncludeQuotesWhenCopying(false);
     setRequestLoading(true);
     setProgressStage('reading');
     setRequestError('');
@@ -289,7 +289,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
-    setShowQuotes(false);
+    setIncludeQuotesWhenCopying(false);
     setManualFallback(true);
     setRequestError('');
     setRequestRateLimited(false);
@@ -489,7 +489,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
-    setShowQuotes(false);
+    setIncludeQuotesWhenCopying(false);
     setReplyText('');
     setReplyCustomValues([]);
     setSelectedReplyText('');
@@ -553,7 +553,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             rawText={rawText}
             isSampleMode={isSampleMode}
             manualFallback={manualFallback}
-            showQuotes={showQuotes}
+            includeQuotesWhenCopying={includeQuotesWhenCopying}
             visibleAuditItems={visibleAuditItems}
             pendingQuestions={pendingQuestions}
             itemChanges={itemChanges}
@@ -568,7 +568,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             questionsCopyStatus={questionsCopyStatus}
             copyError={copyError}
             replyButtonRef={replyButtonRef}
-            onToggleShowQuotes={setShowQuotes}
+            onToggleIncludeQuotesWhenCopying={setIncludeQuotesWhenCopying}
             onCopyBrief={copyBrief}
             onCopyQuestions={copyQuestions}
             onSelectDraftAnswer={updateDraftAnswer}

@@ -437,7 +437,17 @@ textarea {
   margin-top: 1.15rem;
 }
 
-.audit-list,
+.brief-copy-option {
+  margin-bottom: 0.5rem;
+}
+
+.audit-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
 .questions-list,
 .detail-list {
   margin: 0.5rem 0 0;
@@ -447,7 +457,70 @@ textarea {
   gap: 0.75rem;
 }
 
-.audit-item,
+.audit-item {
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.brief-row-details {
+  width: 100%;
+}
+
+.brief-row-summary {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 4px;
+}
+
+.brief-row-summary::-webkit-details-marker {
+  display: none;
+}
+
+.brief-row-summary:hover {
+  background: var(--surface-muted);
+}
+
+.brief-row-summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.brief-row-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.brief-row-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.brief-row-details[open] .brief-row-chevron {
+  transform: rotate(180deg);
+}
+
+.brief-row-body {
+  padding: 0.15rem 0.5rem 0.85rem 0.75rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.brief-detail-line {
+  margin: 0;
+  font-weight: 400;
+}
+
 .question-item {
   min-width: 0;
   padding: 0.85rem;
@@ -478,9 +551,9 @@ textarea {
 }
 
 .item-quote {
-  margin: 0.5rem 0 0;
+  margin: 0.25rem 0 0;
   padding: 0.45rem 0.75rem;
-  background: var(--surface);
+  background: var(--surface-muted);
   border-left: 3px solid var(--accent);
   color: var(--text-muted);
   font-weight: 400;
