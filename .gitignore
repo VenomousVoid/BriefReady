@@ -5,3 +5,5 @@ dist
 .vercel
 *.tsbuildinfo
 AGENTS.md
+.vscode
+.agents
