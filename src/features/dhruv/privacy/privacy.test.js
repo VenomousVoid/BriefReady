@@ -209,4 +209,17 @@ describe('privacy masking', () => {
     expect(maskedName.maskedText).toBe('Call [[PERSON_1]] Now to discuss now.');
     expect(restoreText(maskedName.maskedText, maskedName.tokenMap)).toBe(withRealName);
   });
+
+  it('never reuses existing token numbers in a reply when the token map is missing', () => {
+    const reply = 'Call Rohit Verma on 9123456789.';
+    const maskedReply = mask(reply, false, [], {}, ['[[PERSON_1]]', '[[PERSON_2]]', '[[PHONE_1]]']);
+
+    expect(maskedReply.maskedText).toBe('Call [[PERSON_3]] on [[PHONE_2]].');
+    expect(maskedReply.tokenMap).toEqual({
+      '[[PERSON_3]]': 'Rohit Verma',
+      '[[PHONE_2]]': '9123456789',
+    });
+    expect(maskedReply.tokenMap['[[PERSON_1]]']).toBeUndefined();
+    expect(maskedReply.tokenMap['[[PHONE_1]]']).toBeUndefined();
+  });
 });

@@ -51,10 +51,19 @@ function isBetterCanonicalName(candidate, current) {
 export function maskText(text, options = {}) {
   const enableOptional = options.enableOptional || [];
   const existingTokenMap = options.existingTokenMap || {};
+  const existingTokens = options.existingTokens || [];
   const tokenMap = { ...existingTokenMap }; // token -> canonical value
   const valueToToken = {};                  // "TYPE:value" -> token
   const counters = {};                      // TYPE -> max number so far
   const findings = [];
+
+  for (const token of existingTokens) {
+    const match = TOKEN_KEY_RE.exec(token);
+    if (!match) continue;
+    const type = match[1];
+    const num = Number.parseInt(match[2], 10);
+    counters[type] = Math.max(counters[type] || 0, num);
+  }
 
   // Seed counters and non-person valueToToken from existingTokenMap
   const existingPersonEntries = [];

@@ -32,6 +32,13 @@ interface ScreenTwoProps {
   questionsCopyStatus: string;
   copyError: string;
   replyButtonRef: RefObject<HTMLButtonElement | null>;
+  authConfigured?: boolean;
+  isSignedIn?: boolean;
+  authBusy?: boolean;
+  savingBrief?: boolean;
+  saveStatus?: string;
+  saveError?: string;
+  missingTokenMap?: boolean;
   onToggleIncludeQuotesWhenCopying: (checked: boolean) => void;
   onCopyBrief: () => void;
   onCopyQuestions: () => void;
@@ -39,6 +46,8 @@ interface ScreenTwoProps {
   onChangeOtherDraft: (questionId: string, value: string) => void;
   onUseAssumption: (question: Question) => void;
   onOpenReply: () => void;
+  onSignInToSave?: () => void;
+  onSaveBrief?: () => void;
 }
 
 const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
@@ -121,6 +130,13 @@ export function ScreenTwo({
   questionsCopyStatus,
   copyError,
   replyButtonRef,
+  authConfigured = false,
+  isSignedIn = false,
+  authBusy = false,
+  savingBrief = false,
+  saveStatus = '',
+  saveError = '',
+  missingTokenMap = false,
   onToggleIncludeQuotesWhenCopying,
   onCopyBrief,
   onCopyQuestions,
@@ -128,6 +144,8 @@ export function ScreenTwo({
   onChangeOtherDraft,
   onUseAssumption,
   onOpenReply,
+  onSignInToSave,
+  onSaveBrief,
 }: ScreenTwoProps) {
   const confirmed = visibleAuditItems.filter((item) => item.label === 'Confirmed' && !item.deferred);
   const unclear = visibleAuditItems.filter((item) => item.label === 'Unclear' && !item.deferred);
@@ -173,6 +191,43 @@ export function ScreenTwo({
         {isSampleMode && <span className="quiet-text">Sample data (not a real client)</span>}
         {manualFallback && <span className="quiet-text">Manual checklist</span>}
       </div>
+
+      {missingTokenMap && (
+        <div className="missing-map-notice" role="status">
+          Hidden values for this brief aren&apos;t in this browser, so placeholders are shown instead. Any new reply will get new token numbers.
+        </div>
+      )}
+
+      {authConfigured && (
+        <div className="save-brief-bar">
+          <div className="save-brief-controls">
+            {isSignedIn ? (
+              <button
+                className="btn btn-primary"
+                disabled={savingBrief}
+                onClick={onSaveBrief}
+                type="button"
+              >
+                {savingBrief ? 'Saving…' : 'Save brief'}
+              </button>
+            ) : (
+              <button
+                className="btn btn-primary"
+                disabled={authBusy}
+                onClick={onSignInToSave}
+                type="button"
+              >
+                {authBusy ? 'Signing in…' : 'Sign in to save brief'}
+              </button>
+            )}
+            <p className="quiet-text save-privacy-note">
+              Only the masked version is saved. Anything you left unhidden is saved as written.
+            </p>
+          </div>
+          {saveStatus && <p className="status-text" role="status">{saveStatus}</p>}
+          {saveError && <p className="error-text" role="alert">{saveError}</p>}
+        </div>
+      )}
 
       <section className="panel original-panel" aria-labelledby="original-heading">
         <div className="panel-header-row">

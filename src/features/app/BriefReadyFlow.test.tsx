@@ -224,4 +224,150 @@ describe('Two-screen UI rendering', () => {
     expect(markup).toContain('Not mentioned');
     expect(markup).not.toContain('brand-mark');
   });
+
+  it('renders Screen 2 save controls for guest vs signed-in, privacy notice, and missing token map banner', async () => {
+    const { AuthProvider } = await import('../../context/AuthContext');
+    const { SiteHeader } = await import('./SiteHeader');
+    const { DashboardListView } = await import('../dashboard/DashboardPage');
+
+    const baseProps = {
+      rawText: 'Hi [[PERSON_1]], need a website.',
+      isSampleMode: false,
+      manualFallback: false,
+      includeQuotesWhenCopying: false,
+      visibleAuditItems: [],
+      pendingQuestions: [],
+      itemChanges: {},
+      tokenMap: {},
+      draftAnswers: {},
+      otherDrafts: {},
+      readinessResult: { score: 0, settled: 0, total: 4, blockers: [] },
+      flags: [],
+      extractResponse: { projectType: 'website' as const, items: [] },
+      scopeChanges: [],
+      briefCopyStatus: '',
+      questionsCopyStatus: '',
+      copyError: '',
+      replyButtonRef: { current: null },
+      onToggleIncludeQuotesWhenCopying: () => {},
+      onCopyBrief: () => {},
+      onCopyQuestions: () => {},
+      onSelectDraftAnswer: () => {},
+      onChangeOtherDraft: () => {},
+      onUseAssumption: () => {},
+      onOpenReply: () => {},
+    };
+
+    const guestMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        authConfigured: true,
+        isSignedIn: false,
+        missingTokenMap: true,
+      }),
+    );
+    expect(guestMarkup).toContain('Sign in to save brief');
+    expect(guestMarkup).toContain(
+      'Only the masked version is saved. Anything you left unhidden is saved as written.',
+    );
+    expect(guestMarkup).toContain('placeholders are shown instead');
+
+    const signedInMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        authConfigured: true,
+        isSignedIn: true,
+      }),
+    );
+    expect(signedInMarkup).toContain('Save brief');
+    expect(signedInMarkup).not.toContain('Sign in to save brief');
+
+    const unconfiguredMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        authConfigured: false,
+        isSignedIn: false,
+      }),
+    );
+    expect(unconfiguredMarkup).not.toContain('Save brief');
+    expect(unconfiguredMarkup).not.toContain('Sign in to save brief');
+
+    const headerGuest = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          AuthProvider,
+          { valueOverride: { isConfigured: true, loading: false, user: null } },
+          createElement(BriefProvider, null, createElement(SiteHeader)),
+        ),
+      ),
+    );
+    expect(headerGuest).toContain('>Sign in<');
+
+    const headerSignedIn = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          AuthProvider,
+          {
+            valueOverride: {
+              isConfigured: true,
+              loading: false,
+              user: { id: 'u1', name: 'Priya Sharma', avatarUrl: 'https://example.com/a.png', email: 'priya@example.com' },
+            },
+          },
+          createElement(BriefProvider, null, createElement(SiteHeader)),
+        ),
+      ),
+    );
+    expect(headerSignedIn).toContain('Priya Sharma');
+    expect(headerSignedIn).toContain('>Sign out<');
+    expect(headerSignedIn).toContain('/dashboard');
+
+    const dashboardMarkup = renderToStaticMarkup(
+      createElement(DashboardListView, {
+        briefs: [
+          {
+            id: 'brief-1',
+            user_id: 'u1',
+            title: 'Cafe website for [[PERSON_1]]',
+            project_type: 'website',
+            masked_request: 'Hi [[PERSON_1]]',
+            masked_replies: [],
+            extract_response: { projectType: 'website', items: [] },
+            audit_items: [],
+            questions: [],
+            agreed_items: [],
+            scope_changes: [],
+            item_changes: {},
+            draft_answers: {},
+            other_drafts: {},
+            manual_notes: '',
+            manual_fallback: false,
+            mask_amounts: false,
+            created_at: '2026-12-12T10:00:00.000Z',
+            updated_at: '2026-12-12T10:00:00.000Z',
+          },
+        ],
+        loading: false,
+        error: '',
+        confirmDeleteId: 'brief-1',
+        deletingId: null,
+        userId: 'u1',
+        onRetry: () => {},
+        onNewBrief: () => {},
+        onContinue: () => {},
+        onRequestDelete: () => {},
+        onCancelDelete: () => {},
+        onConfirmDelete: () => {},
+      }),
+    );
+    expect(dashboardMarkup).toContain('Saved briefs');
+    expect(dashboardMarkup).toContain('New brief');
+    expect(dashboardMarkup).toContain('Cafe website for [[PERSON_1]]');
+    expect(dashboardMarkup).toContain('Hidden values not in this browser');
+    expect(dashboardMarkup).toContain('Confirm delete');
+  });
 });

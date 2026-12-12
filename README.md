@@ -16,7 +16,7 @@ npm install
 cp .env.example .env
 ```
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`. Keep this file local; it is ignored by Git.
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`. To enable optional Google sign-in and saved briefs, also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never `service_role`). Keep `.env` local; it is ignored by Git.
 
 ## Local development
 
@@ -38,26 +38,27 @@ npm test
 ## Deploy to Vercel
 
 1. Import the repository into Vercel.
-2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` in the project's environment variables.
+2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` (and optionally `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`) in the project's environment variables.
 3. Deploy. Vercel builds the Vite app and serves `api/extract.ts` as a serverless function.
-4. Verify the app routes load on refresh and confirm the API key is configured only in Vercel environment variables.
+4. Verify the app routes load on refresh and confirm the Gemini API key is configured only in Vercel environment variables.
 
-The Vercel rewrite rules serve the client app for `/mask`, `/review`, `/brief`, `/questions`, `/reply`, and `/test` without rewriting `/api` requests.
+The Vercel rewrite rules serve the client app for `/mask`, `/review`, `/brief`, `/questions`, `/reply`, `/test`, and `/dashboard` without rewriting `/api` requests.
 
 ## Architecture and privacy
 
-- The single-screen workspace keeps the original request, masking controls, token maps, reply state, and editable brief in browser React state.
-- Masking and restoration use the existing helpers under `src/features/dhruv/privacy/`. Detected or selected values become tokens; revealing a chip only reveals it locally and does not change the outbound preview.
-- The user approves the exact preview before analysis. The browser sends only `{ "maskedText": "..." }` to the existing `/api/extract` Vercel function. It never sends the original request or token map.
-- The Vercel function validates the request, enforces a 5,000-character limit and in-memory rate limits (5 requests per minute and 30 per day per IP, plus a global daily cap via `DAILY_REQUEST_CAP`), returns `429` with `Retry-After` when exceeded, and calls Gemini using `@google/genai`. Because limits are kept in memory, counters reset between serverless instances or cold starts. The browser then validates quotes, creates the checklist and questions, calculates readiness, and builds the brief with local logic. The model does not write the brief.
-- Client replies have a separate masked preview and approval step. Approved masked replies go through the same extraction/quote-validation pipeline for scope comparison; the token map stays in React state.
+- **Guest mode by default**: The workspace works completely without signing in. When `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` is omitted, sign-in and save controls stay hidden.
+- **Masking before analysis**: Masking and restoration use the helpers under `src/features/dhruv/privacy/`. Detected or manually selected values become tokens; revealing a chip only reveals it locally and does not change the outbound preview.
+- **Extraction boundary**: The browser sends only `{ "maskedText": "..." }` to the `/api/extract` Vercel function—never the original request or token map. The function validates the request, enforces a 5,000-character limit and in-memory rate limits (5 requests per minute and 30 per day per IP, plus a global daily cap via `DAILY_REQUEST_CAP`), returns `429` with `Retry-After` when exceeded, and calls Gemini using `@google/genai`.
+- **Masked-only cloud storage (optional Supabase)**: When a signed-in user saves a brief, the browser re-masks free-text edits, `"Other"` answers, and notes with the active token map and writes only masked fields to the `briefs` table (protected by Postgres row-level security so users can only read and modify their own rows). Raw messages, raw replies, and token maps are never sent to Supabase. Anything left unhidden in the preview is saved as written.
+- **Browser-local token maps**: Each saved brief's token map is stored only in `localStorage` under `briefready:tokenMap:<userId>:<briefId>`. Deleting a brief from `/dashboard` removes both the database row and its local token map. Signing out prompts whether to keep or remove saved browser token maps. If you open a brief on a browser where the token map is missing, BriefReady displays placeholders with a short notice and seeds new token counters above existing tokens so new replies never collide with existing token numbers.
+- **OAuth redirect safety**: Starting Google sign-in stashes the active workspace state in `sessionStorage`, restores it after redirect, and deletes the stash immediately (including if sign-in fails or is cancelled).
 - `/test` loads clearly labelled synthetic cafe sample data and does not call the extraction endpoint just to load the demo.
 
 ## AI and library disclosure
 
-BriefReady uses Google Gemini through the existing `api/extract.ts` Vercel function and the `@google/genai` SDK. Only user-approved masked text is sent for extraction. Users can inspect the exact outbound preview; revealing a value chip does not unmask the outbound text.
+BriefReady uses Google Gemini through the `api/extract.ts` Vercel function and the `@google/genai` SDK. Only user-approved masked text is sent for extraction. Users can inspect the exact outbound preview; revealing a value chip does not unmask the outbound text.
 
-The application uses React and React DOM for the interface, React Router for routing, Vite and TypeScript for development/builds, Zod for schema validation, and Vitest for tests. Privacy masking, brief generation, quote checking, readiness, reply parsing, and scope comparison use the project’s local code; no additional service or dependency was added for the workspace.
+The application uses React and React DOM for the interface, React Router for routing, `@supabase/supabase-js` for optional Google sign-in and masked brief persistence, Vite and TypeScript for development/builds, Zod for schema validation, and Vitest for tests. Privacy masking, brief generation, quote checking, readiness, reply parsing, and scope comparison use local project code.
 
 ## 30-request evaluation set
 

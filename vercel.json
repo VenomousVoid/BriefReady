@@ -5,6 +5,7 @@
     { "source": "/brief", "destination": "/" },
     { "source": "/questions", "destination": "/" },
     { "source": "/reply", "destination": "/" },
-    { "source": "/test", "destination": "/" }
+    { "source": "/test", "destination": "/" },
+    { "source": "/dashboard", "destination": "/" }
   ]
 }

@@ -2,40 +2,227 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from 'react';
+import type { ItemChangeTag } from '../features/app/clientMessage';
+import { restore } from '../features/dhruv/privacyAdapter';
+import {
+  clearPendingAuthState,
+  peekPendingAuthState,
+  type PendingAuthState,
+} from '../lib/briefs/authStash';
+import {
+  extractTokensFromValue,
+  findMissingTokens,
+  type SavedBriefRecord,
+} from '../lib/briefs/briefPayload';
+import { serializeTokenMap } from '../lib/briefs/tokenMapStorage';
+import type { ScopeDiffItem } from '../lib/logic/scopeDiff';
 import type {
   AuditItem,
   ExtractResponse,
   MaskResult,
   Question,
 } from '../types';
+import { useAuth } from './AuthContext';
 
 interface BriefContextValue {
   rawText: string;
   setRawText: (text: string) => void;
+  setRawTextValue: Dispatch<SetStateAction<string>>;
   maskResult: MaskResult | null;
-  setMaskResult: (result: MaskResult | null) => void;
+  setMaskResult: Dispatch<SetStateAction<MaskResult | null>>;
   extractResponse: ExtractResponse | null;
-  setExtractResponse: (response: ExtractResponse | null) => void;
+  setExtractResponse: Dispatch<SetStateAction<ExtractResponse | null>>;
   auditItems: AuditItem[];
   setAuditItems: Dispatch<SetStateAction<AuditItem[]>>;
   questions: Question[];
   setQuestions: Dispatch<SetStateAction<Question[]>>;
+  maskAmounts: boolean;
+  setMaskAmounts: Dispatch<SetStateAction<boolean>>;
+  customValues: string[];
+  setCustomValues: Dispatch<SetStateAction<string[]>>;
+  manualNotes: string;
+  setManualNotes: Dispatch<SetStateAction<string>>;
+  manualFallback: boolean;
+  setManualFallback: Dispatch<SetStateAction<boolean>>;
+  sampleMode: boolean;
+  setSampleMode: Dispatch<SetStateAction<boolean>>;
+  agreedItems: AuditItem[];
+  setAgreedItems: Dispatch<SetStateAction<AuditItem[]>>;
+  scopeChanges: ScopeDiffItem[];
+  setScopeChanges: Dispatch<SetStateAction<ScopeDiffItem[]>>;
+  itemChanges: Record<string, ItemChangeTag>;
+  setItemChanges: Dispatch<SetStateAction<Record<string, ItemChangeTag>>>;
+  submittedTokenMap: Record<string, string> | null;
+  setSubmittedTokenMap: Dispatch<SetStateAction<Record<string, string> | null>>;
+  maskedReplies: string[];
+  setMaskedReplies: Dispatch<SetStateAction<string[]>>;
+  draftAnswers: Record<string, string>;
+  setDraftAnswers: Dispatch<SetStateAction<Record<string, string>>>;
+  otherDrafts: Record<string, string>;
+  setOtherDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  includeQuotesWhenCopying: boolean;
+  setIncludeQuotesWhenCopying: Dispatch<SetStateAction<boolean>>;
+  activeBriefId: string | null;
+  setActiveBriefId: Dispatch<SetStateAction<string | null>>;
+  loadedFromCloud: boolean;
+  setLoadedFromCloud: Dispatch<SetStateAction<boolean>>;
+  missingTokenMap: boolean;
+  setMissingTokenMap: Dispatch<SetStateAction<boolean>>;
+  existingTokensFloor: string[];
+  setExistingTokensFloor: Dispatch<SetStateAction<string[]>>;
+  restoredFromAuthStash: boolean;
+  clearRestoredFromAuthStash: () => void;
+  resetWorkspace: () => void;
+  loadSavedBrief: (brief: SavedBriefRecord, localTokenMap: Record<string, string> | null) => void;
+  buildAuthStashSnapshot: (returnPath: string) => Omit<PendingAuthState, 'version' | 'createdAt'>;
 }
 
 const BriefContext = createContext<BriefContextValue | null>(null);
 
+function restoreStringRecord(
+  record: Record<string, string>,
+  tokenMap: Record<string, string>,
+): Record<string, string> {
+  const restored: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record)) {
+    restored[key] = restore(value, tokenMap);
+  }
+  return restored;
+}
+
 export function BriefProvider({ children }: { children: ReactNode }) {
-  const [rawText, setRawTextState] = useState('');
+  const { user, removedValuesVersion } = useAuth();
+  const [initialStash] = useState<PendingAuthState | null>(() => peekPendingAuthState());
+
+  const [rawText, setRawTextState] = useState(() => initialStash?.rawText ?? '');
   const [maskResult, setMaskResult] = useState<MaskResult | null>(null);
-  const [extractResponse, setExtractResponse] = useState<ExtractResponse | null>(null);
-  const [auditItems, setAuditItems] = useState<AuditItem[]>([]);
-  const [questions, setQuestions] = useState<Question[]>([]);
+  const [extractResponse, setExtractResponse] = useState<ExtractResponse | null>(
+    () => initialStash?.extractResponse ?? null,
+  );
+  const [auditItems, setAuditItems] = useState<AuditItem[]>(
+    () => initialStash?.auditItems ?? [],
+  );
+  const [questions, setQuestions] = useState<Question[]>(
+    () => initialStash?.questions ?? [],
+  );
+
+  const [maskAmounts, setMaskAmounts] = useState(() => initialStash?.maskAmounts ?? false);
+  const [customValues, setCustomValues] = useState<string[]>(
+    () => initialStash?.customValues ?? [],
+  );
+  const [manualNotes, setManualNotes] = useState(() => initialStash?.manualNotes ?? '');
+  const [manualFallback, setManualFallback] = useState(
+    () => initialStash?.manualFallback ?? false,
+  );
+  const [sampleMode, setSampleMode] = useState(() => initialStash?.sampleMode ?? false);
+  const [agreedItems, setAgreedItems] = useState<AuditItem[]>(
+    () => initialStash?.agreedItems ?? [],
+  );
+  const [scopeChanges, setScopeChanges] = useState<ScopeDiffItem[]>(
+    () => initialStash?.scopeChanges ?? [],
+  );
+  const [itemChanges, setItemChanges] = useState<Record<string, ItemChangeTag>>(
+    () => initialStash?.itemChanges ?? {},
+  );
+  const [submittedTokenMap, setSubmittedTokenMap] = useState<Record<string, string> | null>(
+    () => initialStash?.submittedTokenMap ?? null,
+  );
+  const [maskedReplies, setMaskedReplies] = useState<string[]>(
+    () => initialStash?.maskedReplies ?? [],
+  );
+  const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>(
+    () => initialStash?.draftAnswers ?? {},
+  );
+  const [otherDrafts, setOtherDrafts] = useState<Record<string, string>>(
+    () => initialStash?.otherDrafts ?? {},
+  );
+  const [includeQuotesWhenCopying, setIncludeQuotesWhenCopying] = useState(
+    () => initialStash?.includeQuotesWhenCopying ?? false,
+  );
+  const [activeBriefId, setActiveBriefId] = useState<string | null>(
+    () => initialStash?.activeBriefId ?? null,
+  );
+  const [loadedFromCloud, setLoadedFromCloud] = useState(() => Boolean(initialStash?.activeBriefId));
+  const [missingTokenMap, setMissingTokenMap] = useState(
+    () => initialStash?.missingTokenMap ?? false,
+  );
+  const [existingTokensFloor, setExistingTokensFloor] = useState<string[]>(() =>
+    initialStash
+      ? extractTokensFromValue([
+          initialStash.rawText,
+          initialStash.maskedReplies,
+          initialStash.extractResponse,
+          initialStash.auditItems,
+          initialStash.questions,
+          initialStash.agreedItems,
+          initialStash.scopeChanges,
+          initialStash.draftAnswers,
+          initialStash.otherDrafts,
+          initialStash.manualNotes,
+        ])
+      : [],
+  );
+  const [restoredFromAuthStash, setRestoredFromAuthStash] = useState(() => Boolean(initialStash));
+
+  // Clear the sessionStorage stash once restored on mount so it never lingers.
+  useEffect(() => {
+    clearPendingAuthState();
+  }, []);
+
+  const prevUserIdRef = useRef<string | null>(user?.id ?? null);
+  useEffect(() => {
+    const prevUserId = prevUserIdRef.current;
+    const nextUserId = user?.id ?? null;
+    prevUserIdRef.current = nextUserId;
+    if (prevUserId && !nextUserId) {
+      setActiveBriefId(null);
+      setLoadedFromCloud(false);
+    }
+  }, [user]);
+
+  const resetWorkspace = useCallback(() => {
+    setRawTextState('');
+    setMaskResult(null);
+    setExtractResponse(null);
+    setAuditItems([]);
+    setQuestions([]);
+    setMaskAmounts(false);
+    setCustomValues([]);
+    setManualNotes('');
+    setManualFallback(false);
+    setSampleMode(false);
+    setAgreedItems([]);
+    setScopeChanges([]);
+    setItemChanges({});
+    setSubmittedTokenMap(null);
+    setMaskedReplies([]);
+    setDraftAnswers({});
+    setOtherDrafts({});
+    setIncludeQuotesWhenCopying(false);
+    setActiveBriefId(null);
+    setLoadedFromCloud(false);
+    setMissingTokenMap(false);
+    setExistingTokensFloor([]);
+    setRestoredFromAuthStash(false);
+  }, []);
+
+  const prevRemovedVersionRef = useRef(removedValuesVersion);
+  useEffect(() => {
+    if (removedValuesVersion === prevRemovedVersionRef.current) return;
+    prevRemovedVersionRef.current = removedValuesVersion;
+    if (activeBriefId !== null || loadedFromCloud) {
+      resetWorkspace();
+    }
+  }, [removedValuesVersion, activeBriefId, loadedFromCloud, resetWorkspace]);
+
   const setRawText = useCallback((text: string) => {
     setRawTextState(text);
     setMaskResult(null);
@@ -43,10 +230,98 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setAuditItems([]);
     setQuestions([]);
   }, []);
+
+  const clearRestoredFromAuthStash = useCallback(() => {
+    setRestoredFromAuthStash(false);
+  }, []);
+
+  const loadSavedBrief = useCallback(
+    (brief: SavedBriefRecord, localTokenMap: Record<string, string> | null) => {
+      const tokenMap = localTokenMap ? serializeTokenMap(localTokenMap) : {};
+      const missingTokens = findMissingTokens(brief, tokenMap);
+      const allTokens = extractTokensFromValue(brief);
+      const customFromMap = Object.entries(tokenMap)
+        .filter(([token]) => token.startsWith('[[CUSTOM_'))
+        .map(([, value]) => value);
+
+      setRawTextState(restore(brief.masked_request, tokenMap));
+      setMaskResult(null);
+      setExtractResponse(brief.extract_response);
+      setAuditItems(brief.audit_items);
+      setQuestions(brief.questions);
+      setAgreedItems(brief.agreed_items);
+      setScopeChanges(brief.scope_changes);
+      setItemChanges(brief.item_changes);
+      setSubmittedTokenMap(tokenMap);
+      setMaskedReplies(brief.masked_replies);
+      setDraftAnswers(restoreStringRecord(brief.draft_answers, tokenMap));
+      setOtherDrafts(restoreStringRecord(brief.other_drafts, tokenMap));
+      setManualNotes(restore(brief.manual_notes, tokenMap));
+      setManualFallback(brief.manual_fallback);
+      setMaskAmounts(brief.mask_amounts);
+      setCustomValues(customFromMap);
+      setSampleMode(false);
+      setIncludeQuotesWhenCopying(false);
+      setActiveBriefId(brief.id);
+      setLoadedFromCloud(true);
+      setMissingTokenMap(missingTokens.length > 0);
+      setExistingTokensFloor(allTokens);
+      setRestoredFromAuthStash(false);
+    },
+    [],
+  );
+
+  const buildAuthStashSnapshot = useCallback(
+    (returnPath: string): Omit<PendingAuthState, 'version' | 'createdAt'> => ({
+      returnPath,
+      rawText,
+      maskAmounts,
+      customValues,
+      manualNotes,
+      manualFallback,
+      sampleMode,
+      extractResponse,
+      auditItems,
+      agreedItems,
+      questions,
+      scopeChanges,
+      itemChanges,
+      submittedTokenMap,
+      maskedReplies,
+      draftAnswers,
+      otherDrafts,
+      includeQuotesWhenCopying,
+      activeBriefId,
+      missingTokenMap,
+    }),
+    [
+      rawText,
+      maskAmounts,
+      customValues,
+      manualNotes,
+      manualFallback,
+      sampleMode,
+      extractResponse,
+      auditItems,
+      agreedItems,
+      questions,
+      scopeChanges,
+      itemChanges,
+      submittedTokenMap,
+      maskedReplies,
+      draftAnswers,
+      otherDrafts,
+      includeQuotesWhenCopying,
+      activeBriefId,
+      missingTokenMap,
+    ],
+  );
+
   const value = useMemo(
     () => ({
       rawText,
       setRawText,
+      setRawTextValue: setRawTextState,
       maskResult,
       setMaskResult,
       extractResponse,
@@ -55,8 +330,76 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setAuditItems,
       questions,
       setQuestions,
+      maskAmounts,
+      setMaskAmounts,
+      customValues,
+      setCustomValues,
+      manualNotes,
+      setManualNotes,
+      manualFallback,
+      setManualFallback,
+      sampleMode,
+      setSampleMode,
+      agreedItems,
+      setAgreedItems,
+      scopeChanges,
+      setScopeChanges,
+      itemChanges,
+      setItemChanges,
+      submittedTokenMap,
+      setSubmittedTokenMap,
+      maskedReplies,
+      setMaskedReplies,
+      draftAnswers,
+      setDraftAnswers,
+      otherDrafts,
+      setOtherDrafts,
+      includeQuotesWhenCopying,
+      setIncludeQuotesWhenCopying,
+      activeBriefId,
+      setActiveBriefId,
+      loadedFromCloud,
+      setLoadedFromCloud,
+      missingTokenMap,
+      setMissingTokenMap,
+      existingTokensFloor,
+      setExistingTokensFloor,
+      restoredFromAuthStash,
+      clearRestoredFromAuthStash,
+      resetWorkspace,
+      loadSavedBrief,
+      buildAuthStashSnapshot,
     }),
-    [rawText, maskResult, extractResponse, auditItems, questions],
+    [
+      rawText,
+      setRawText,
+      maskResult,
+      extractResponse,
+      auditItems,
+      questions,
+      maskAmounts,
+      customValues,
+      manualNotes,
+      manualFallback,
+      sampleMode,
+      agreedItems,
+      scopeChanges,
+      itemChanges,
+      submittedTokenMap,
+      maskedReplies,
+      draftAnswers,
+      otherDrafts,
+      includeQuotesWhenCopying,
+      activeBriefId,
+      loadedFromCloud,
+      missingTokenMap,
+      existingTokensFloor,
+      restoredFromAuthStash,
+      clearRestoredFromAuthStash,
+      resetWorkspace,
+      loadSavedBrief,
+      buildAuthStashSnapshot,
+    ],
   );
 
   return <BriefContext.Provider value={value}>{children}</BriefContext.Provider>;

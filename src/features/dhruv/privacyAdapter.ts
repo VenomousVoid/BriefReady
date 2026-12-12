@@ -6,11 +6,13 @@ export function mask(
   maskAmounts = false,
   customValues: string[] = [],
   existingTokenMap?: Record<string, string>,
+  existingTokens?: string[],
 ): MaskResult {
   const result = maskText(rawText, {
     enableOptional: maskAmounts ? ['AMOUNT'] : [],
     customValues,
     existingTokenMap,
+    existingTokens,
   });
 
   return {

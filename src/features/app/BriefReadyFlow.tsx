@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useBrief } from '../../context/BriefContext';
 import { ExtractApiError, isAbortError } from '../../lib/api';
 import { buildBrief } from '../../lib/brief/buildBrief';
+import { stashPendingAuthState } from '../../lib/briefs/authStash';
+import {
+  buildBriefSavePayload,
+  extractTokensFromValue,
+  findMissingTokens,
+} from '../../lib/briefs/briefPayload';
+import { saveUserBrief } from '../../lib/briefs/briefRepository';
 import { audit } from '../../lib/logic/audit';
 import { findFlags } from '../../lib/logic/flags';
 import { findFieldTitle } from '../../lib/logic/itemClassification';
@@ -19,10 +27,11 @@ import {
   raw as sampleRequest,
 } from '../../fixtures/cafe';
 import type { AuditItem, MaskResult, Question } from '../../types';
-import { buildClientMessage, computeItemChanges, type ItemChangeTag } from './clientMessage';
+import { buildClientMessage, computeItemChanges } from './clientMessage';
 import { ReplyDialog } from './ReplyDialog';
 import { ScreenOne } from './ScreenOne';
 import { ScreenTwo } from './ScreenTwo';
+import { SiteHeader } from './SiteHeader';
 
 const MAX_LENGTH = 5000;
 
@@ -30,6 +39,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const {
     rawText,
     setRawText,
+    setRawTextValue,
     setMaskResult,
     extractResponse,
     setExtractResponse,
@@ -37,27 +47,56 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAuditItems,
     questions,
     setQuestions,
+    maskAmounts,
+    setMaskAmounts,
+    customValues,
+    setCustomValues,
+    manualNotes,
+    setManualNotes,
+    manualFallback,
+    setManualFallback,
+    sampleMode,
+    setSampleMode,
+    agreedItems,
+    setAgreedItems,
+    scopeChanges,
+    setScopeChanges,
+    itemChanges,
+    setItemChanges,
+    submittedTokenMap,
+    setSubmittedTokenMap,
+    maskedReplies,
+    setMaskedReplies,
+    draftAnswers,
+    setDraftAnswers,
+    otherDrafts,
+    setOtherDrafts,
+    includeQuotesWhenCopying,
+    setIncludeQuotesWhenCopying,
+    activeBriefId,
+    setActiveBriefId,
+    loadedFromCloud,
+    setLoadedFromCloud,
+    missingTokenMap,
+    setMissingTokenMap,
+    existingTokensFloor,
+    setExistingTokensFloor,
+    restoredFromAuthStash,
+    clearRestoredFromAuthStash,
+    resetWorkspace,
+    buildAuthStashSnapshot,
   } = useBrief();
+  const { isConfigured: authConfigured, user, authBusy, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [maskAmounts, setMaskAmounts] = useState(false);
-  const [customValues, setCustomValues] = useState<string[]>([]);
   const [revealedTokens, setRevealedTokens] = useState<Set<string>>(() => new Set());
   const [selectedText, setSelectedText] = useState('');
-  const [manualNotes, setManualNotes] = useState('');
-  const [manualFallback, setManualFallback] = useState(false);
-  const [sampleMode, setSampleMode] = useState(sampleData);
 
   const [requestLoading, setRequestLoading] = useState(false);
   const [progressStage, setProgressStage] = useState<PipelineStage>('reading');
   const [requestError, setRequestError] = useState('');
   const [requestRateLimited, setRequestRateLimited] = useState(false);
-
-  const [agreedItems, setAgreedItems] = useState<AuditItem[]>([]);
-  const [scopeChanges, setScopeChanges] = useState<ScopeDiffItem[]>([]);
-  const [itemChanges, setItemChanges] = useState<Record<string, ItemChangeTag>>({});
-  const [submittedTokenMap, setSubmittedTokenMap] = useState<Record<string, string> | null>(null);
-  const [includeQuotesWhenCopying, setIncludeQuotesWhenCopying] = useState(false);
 
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -68,11 +107,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [replyError, setReplyError] = useState('');
   const [replyRateLimited, setReplyRateLimited] = useState(false);
 
-  const [draftAnswers, setDraftAnswers] = useState<Record<string, string>>({});
-  const [otherDrafts, setOtherDrafts] = useState<Record<string, string>>({});
   const [briefCopyStatus, setBriefCopyStatus] = useState('');
   const [questionsCopyStatus, setQuestionsCopyStatus] = useState('');
   const [copyError, setCopyError] = useState('');
+
+  const [savingBrief, setSavingBrief] = useState(false);
+  const [saveStatus, setSaveStatus] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   const replyButtonRef = useRef<HTMLButtonElement>(null);
   const requestAbortRef = useRef<AbortController | null>(null);
@@ -91,9 +132,38 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   const tokenMap = submittedTokenMap ?? requestMask.tokenMap;
 
+  const allExistingTokens = useMemo(
+    () => extractTokensFromValue([
+      existingTokensFloor,
+      Object.keys(tokenMap),
+      rawText,
+      maskedReplies,
+      auditItems,
+      questions,
+      agreedItems,
+      scopeChanges,
+      draftAnswers,
+      otherDrafts,
+      manualNotes,
+    ]),
+    [
+      existingTokensFloor,
+      tokenMap,
+      rawText,
+      maskedReplies,
+      auditItems,
+      questions,
+      agreedItems,
+      scopeChanges,
+      draftAnswers,
+      otherDrafts,
+      manualNotes,
+    ],
+  );
+
   const replyMask = useMemo(
-    () => mask(replyText, false, replyCustomValues, tokenMap),
-    [replyText, replyCustomValues, tokenMap],
+    () => mask(replyText, false, replyCustomValues, tokenMap, allExistingTokens),
+    [replyText, replyCustomValues, tokenMap, allExistingTokens],
   );
 
   const hasAnalysis = extractResponse !== null;
@@ -135,6 +205,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   useEffect(() => {
     if (!sampleData) return;
+    if (restoredFromAuthStash) {
+      clearRestoredFromAuthStash();
+      return;
+    }
+    if (loadedFromCloud) return;
+
     requestRunIdRef.current += 1;
     requestAbortRef.current?.abort();
     requestAbortRef.current = null;
@@ -145,7 +221,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setReplyLoading(false);
 
     const sampleQuestions = buildQuestions(sampleItems);
-    setRawText(sampleRequest);
+    setRawTextValue(sampleRequest);
     setMaskResult(sampleMask);
     setExtractResponse(sampleResponse);
     setAuditItems(sampleItems);
@@ -154,6 +230,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
+    setMaskedReplies([]);
     setIncludeQuotesWhenCopying(false);
     setSampleMode(true);
     setManualFallback(false);
@@ -175,7 +252,40 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setBriefCopyStatus('');
     setQuestionsCopyStatus('');
     setCopyError('');
-  }, [sampleData, setRawText, setMaskResult, setExtractResponse, setAuditItems, setQuestions]);
+    setActiveBriefId(null);
+    setLoadedFromCloud(false);
+    setMissingTokenMap(false);
+    setExistingTokensFloor([]);
+    setSaveStatus('');
+    setSaveError('');
+  }, [
+    sampleData,
+    restoredFromAuthStash,
+    loadedFromCloud,
+    clearRestoredFromAuthStash,
+    setRawTextValue,
+    setMaskResult,
+    setExtractResponse,
+    setAuditItems,
+    setQuestions,
+    setAgreedItems,
+    setScopeChanges,
+    setItemChanges,
+    setSubmittedTokenMap,
+    setMaskedReplies,
+    setIncludeQuotesWhenCopying,
+    setSampleMode,
+    setManualFallback,
+    setMaskAmounts,
+    setManualNotes,
+    setDraftAnswers,
+    setOtherDrafts,
+    setCustomValues,
+    setActiveBriefId,
+    setLoadedFromCloud,
+    setMissingTokenMap,
+    setExistingTokensFloor,
+  ]);
 
   function cancelRequest() {
     requestRunIdRef.current += 1;
@@ -194,10 +304,17 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
+    setMaskedReplies([]);
     setIncludeQuotesWhenCopying(false);
     setManualFallback(false);
     setCustomValues((current) => current.filter((item) => value.includes(item)));
     setRevealedTokens(new Set());
+    setActiveBriefId(null);
+    setLoadedFromCloud(false);
+    setMissingTokenMap(false);
+    setExistingTokensFloor([]);
+    setSaveStatus('');
+    setSaveError('');
   }
 
   function hideSelectedText() {
@@ -227,6 +344,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     const approved: MaskResult = { ...requestMask, maskedText: requestMask.maskedText };
     setMaskResult(approved);
     setSubmittedTokenMap(null);
+    setMaskedReplies([]);
     setIncludeQuotesWhenCopying(false);
     setRequestLoading(true);
     setProgressStage('reading');
@@ -237,6 +355,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setQuestions([]);
     setManualFallback(false);
     setItemChanges({});
+    setMissingTokenMap(false);
+    setExistingTokensFloor([]);
+    setSaveStatus('');
+    setSaveError('');
 
     try {
       const result = await runPipeline(
@@ -289,24 +411,32 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
+    setMaskedReplies([]);
     setIncludeQuotesWhenCopying(false);
     setManualFallback(true);
     setRequestError('');
     setRequestRateLimited(false);
+    setMissingTokenMap(false);
+    setExistingTokensFloor([]);
+    setSaveStatus('');
+    setSaveError('');
   }
 
   function markAssumed(question: Question) {
     if (!question.assumption) return;
+    setSaveStatus('');
     setAuditItems((current) => current.map((item) => item.field === question.fieldId
       ? { ...item, label: 'Assumed', value: question.assumption, source: 'user' }
       : item));
   }
 
   function updateDraftAnswer(questionId: string, value: string) {
+    setSaveStatus('');
     setDraftAnswers((current) => ({ ...current, [questionId]: value }));
   }
 
   function setOtherDraft(questionId: string, value: string) {
+    setSaveStatus('');
     setOtherDrafts((current) => ({ ...current, [questionId]: value }));
     updateDraftAnswer(questionId, value ? `Other: ${value}` : 'Other');
   }
@@ -379,7 +509,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         if (controller.signal.aborted || replyRunIdRef.current !== runId) {
           return;
         }
+        const nextMissing = findMissingTokens(
+          [rawText, parsed.updatedItems, agreedItems, questions, scopeChanges, manualNotes],
+          approved.tokenMap,
+        );
         setSubmittedTokenMap(approved.tokenMap);
+        setMaskedReplies((current) => [...current, approved.maskedText]);
+        setMissingTokenMap(nextMissing.length > 0);
         setItemChanges(computeItemChanges(auditItems, parsed.updatedItems));
         setAuditItems(parsed.updatedItems);
         setQuestions((current) => current.map((question) =>
@@ -390,6 +526,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         setReplyText('');
         setReplyCustomValues([]);
         setSelectedReplyText('');
+        setSaveStatus('');
         return;
       }
 
@@ -423,7 +560,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       }
 
       const changes = computeItemChanges(auditItems, merged.updatedItems);
+      const nextMissing = findMissingTokens(
+        [rawText, merged.updatedItems, agreedItems, questions, scopeChanges, manualNotes],
+        approved.tokenMap,
+      );
       setSubmittedTokenMap(approved.tokenMap);
+      setMaskedReplies((current) => [...current, approved.maskedText]);
+      setMissingTokenMap(nextMissing.length > 0);
       setItemChanges(changes);
       setAuditItems(merged.updatedItems);
       setQuestions((current) => current.map((question) =>
@@ -435,6 +578,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       setReplyText('');
       setReplyCustomValues([]);
       setSelectedReplyText('');
+      setSaveStatus('');
     } catch (error) {
       if (controller.signal.aborted || isAbortError(error) || replyRunIdRef.current !== runId) {
         return;
@@ -447,6 +591,48 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         setReplyLoading(false);
       }
     }
+  }
+
+  async function handleSaveBrief() {
+    if (!user || !extractResponse) return;
+    setSavingBrief(true);
+    setSaveStatus('');
+    setSaveError('');
+    try {
+      const { payload, tokenMap: nextTokenMap } = buildBriefSavePayload({
+        rawText,
+        maskedReplies,
+        extractResponse,
+        auditItems,
+        questions,
+        agreedItems,
+        scopeChanges,
+        itemChanges,
+        draftAnswers,
+        otherDrafts,
+        manualNotes,
+        manualFallback,
+        maskAmounts,
+        customValues,
+        tokenMap,
+      });
+      const wasExisting = Boolean(activeBriefId);
+      const saved = await saveUserBrief(user.id, payload, nextTokenMap, activeBriefId);
+      setActiveBriefId(saved.id);
+      setLoadedFromCloud(true);
+      setSubmittedTokenMap(nextTokenMap);
+      setSaveStatus(wasExisting ? 'Brief updated.' : 'Brief saved.');
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save brief.');
+    } finally {
+      setSavingBrief(false);
+    }
+  }
+
+  function handleSignInToSave() {
+    void signInWithGoogle(() => {
+      stashPendingAuthState(buildAuthStashSnapshot(location.pathname));
+    });
   }
 
   async function copyBrief() {
@@ -477,30 +663,20 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   function startOver() {
     cancelRequest();
     closeReplyPopup();
-    setRawText('');
-    setSampleMode(false);
-    setMaskAmounts(false);
-    setCustomValues([]);
+    resetWorkspace();
     setRevealedTokens(new Set());
     setSelectedText('');
-    setManualNotes('');
-    setManualFallback(false);
-    setAgreedItems([]);
-    setScopeChanges([]);
-    setItemChanges({});
-    setSubmittedTokenMap(null);
-    setIncludeQuotesWhenCopying(false);
     setReplyText('');
     setReplyCustomValues([]);
     setSelectedReplyText('');
     setRevealedReplyTokens(new Set());
     setReplyError('');
     setReplyRateLimited(false);
-    setDraftAnswers({});
-    setOtherDrafts({});
     setBriefCopyStatus('');
     setQuestionsCopyStatus('');
     setCopyError('');
+    setSaveStatus('');
+    setSaveError('');
     if (sampleData) {
       navigate('/');
     }
@@ -508,16 +684,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   return (
     <div className="app-shell">
-      <header className="site-header">
-        <Link className="site-brand" to="/">
-          BriefReady
-        </Link>
-        {hasAnalysis && (
-          <button className="btn btn-secondary" onClick={startOver} type="button">
-            Start over
-          </button>
-        )}
-      </header>
+      <SiteHeader onStartOver={startOver} showStartOver={hasAnalysis} />
 
       <main className="main-content">
         {!hasAnalysis ? (
@@ -568,6 +735,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             questionsCopyStatus={questionsCopyStatus}
             copyError={copyError}
             replyButtonRef={replyButtonRef}
+            authConfigured={authConfigured}
+            isSignedIn={Boolean(user)}
+            authBusy={authBusy}
+            savingBrief={savingBrief}
+            saveStatus={saveStatus}
+            saveError={saveError}
+            missingTokenMap={missingTokenMap}
             onToggleIncludeQuotesWhenCopying={setIncludeQuotesWhenCopying}
             onCopyBrief={copyBrief}
             onCopyQuestions={copyQuestions}
@@ -575,6 +749,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onChangeOtherDraft={setOtherDraft}
             onUseAssumption={markAssumed}
             onOpenReply={openReplyPopup}
+            onSignInToSave={handleSignInToSave}
+            onSaveBrief={() => {
+              void handleSaveBrief();
+            }}
           />
         )}
       </main>

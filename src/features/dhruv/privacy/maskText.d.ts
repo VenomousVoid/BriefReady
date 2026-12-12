@@ -4,6 +4,7 @@ export interface MaskTextOptions {
   enableOptional?: string[];
   customValues?: string[];
   existingTokenMap?: Record<string, string>;
+  existingTokens?: string[];
 }
 
 export interface MaskFinding {
