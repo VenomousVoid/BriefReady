@@ -1,5 +1,5 @@
 import type { ExtractResponse, AuditItem, Question } from '../../types';
-import { extract } from '../api';
+import { createAbortError, extract, ExtractApiError, isAbortError } from '../api';
 import { verifyQuotes } from './verifyQuotes';
 import { audit } from './audit';
 import { buildQuestions } from './questions';
@@ -14,21 +14,41 @@ export interface PipelineResult {
 
 export type PipelineStage = 'reading' | 'checking-quotes' | 'building-questions';
 
+export function isRetryableExtractError(error: unknown): boolean {
+  if (isAbortError(error)) {
+    return false;
+  }
+  if (error instanceof ExtractApiError) {
+    return error.status >= 500 && error.status < 600;
+  }
+  return true;
+}
+
 /**
  * Run the full pipeline: extract -> verify quotes -> audit -> questions -> readiness
  */
 export async function runPipeline(
   maskedText: string,
   onProgress?: (stage: PipelineStage) => void,
+  signal?: AbortSignal,
 ): Promise<PipelineResult> {
-  // Call extract with retry once on failure
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
   let extractResponse: ExtractResponse;
   onProgress?.('reading');
   try {
-    extractResponse = await extract(maskedText);
+    extractResponse = await extract(maskedText, signal);
   } catch (error) {
-    // Retry once
-    extractResponse = await extract(maskedText);
+    if (signal?.aborted || !isRetryableExtractError(error)) {
+      throw error;
+    }
+    extractResponse = await extract(maskedText, signal);
+  }
+
+  if (signal?.aborted) {
+    throw createAbortError();
   }
 
   // Verify quotes
@@ -44,6 +64,10 @@ export async function runPipeline(
 
   // Calculate readiness
   const readinessResult = readiness(auditItems);
+
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
 
   return {
     extractResponse: verified,

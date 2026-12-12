@@ -1,4 +1,6 @@
-import { PATTERNS } from "./patterns.js";
+import { COMMON_NON_NAME_WORDS, PATTERNS } from "./patterns.js";
+
+const NON_NAME_SET = new Set(COMMON_NON_NAME_WORDS.map((word) => word.toLowerCase()));
 /**
  * maskText("Mail rahul@x.com", { enableOptional: ["AMOUNT"] })
  * returns { maskedText, tokenMap, findings }
@@ -77,7 +79,9 @@ export function maskText(text, options = {}) {
     if (type === "COMPANY") return [{ type, value: original }];
 
     const name = original.replace(/^(?:Mr|Mrs|Ms|Miss|Dr|Prof|Shri|Smt)\.?\s+/i, "");
-    return [...new Set([original, ...name.split(/\s+/)])].map((value) => ({ type, value }));
+    return [...new Set([original, ...name.split(/\s+/)])]
+      .filter((value) => value.length > 1 && !NON_NAME_SET.has(value.toLowerCase()))
+      .map((value) => ({ type, value }));
   });
   const seenValues = new Set();
   for (const { type, value } of repeatedValues) {

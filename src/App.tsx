@@ -1,18 +1,16 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { BriefProvider } from './context/BriefContext';
-import Workspace from './features/workspace/Workspace';
+import BriefReadyFlow from './features/app/BriefReadyFlow';
 
 function App() {
   return (
     <BriefProvider>
       <BrowserRouter>
-        <div className="app-shell">
-          <Routes>
-            <Route element={<Workspace />} path="/" />
-            <Route element={<Workspace sampleData />} path="/test" />
-            <Route element={<Navigate replace to="/" />} path="*" />
-          </Routes>
-        </div>
+        <Routes>
+          <Route element={<BriefReadyFlow />} path="/" />
+          <Route element={<BriefReadyFlow sampleData />} path="/test" />
+          <Route element={<Navigate replace to="/" />} path="*" />
+        </Routes>
       </BrowserRouter>
     </BriefProvider>
   );

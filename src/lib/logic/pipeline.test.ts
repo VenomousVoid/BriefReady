@@ -1,7 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runPipeline } from './pipeline';
 import * as api from '../api';
 import type { ExtractResponse } from '../../types';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('pipeline', () => {
   it('runs all pipeline steps', async () => {
@@ -30,21 +36,128 @@ describe('pipeline', () => {
     expect(result.readiness.score).toBeGreaterThanOrEqual(0);
   });
 
-  it('retries once on failure', async () => {
+  it('retries once on network or 5xx errors', async () => {
     const mockResponse: ExtractResponse = {
       projectType: 'website',
       items: [],
     };
 
-    const extractSpy = vi
+    const networkSpy = vi
       .spyOn(api, 'extract')
-      .mockRejectedValueOnce(new Error('First attempt failed'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(mockResponse);
 
-    const result = await runPipeline('test');
+    const networkResult = await runPipeline('test');
+    expect(networkSpy).toHaveBeenCalledTimes(2);
+    expect(networkResult.extractResponse).toBeDefined();
 
-    expect(extractSpy).toHaveBeenCalledTimes(2);
-    expect(result.extractResponse).toBeDefined();
+    networkSpy.mockRestore();
+
+    const serverErrorSpy = vi
+      .spyOn(api, 'extract')
+      .mockRejectedValueOnce(new api.ExtractApiError('Server error', 'EXTRACTION_FAILED', 502))
+      .mockResolvedValueOnce(mockResponse);
+
+    const serverResult = await runPipeline('test');
+    expect(serverErrorSpy).toHaveBeenCalledTimes(2);
+    expect(serverResult.extractResponse).toBeDefined();
+  });
+
+  it('never retries after cancel, 4xx, or 429', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(api.createAbortError());
+        });
+        controller.abort();
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(runPipeline('test', undefined, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const badRequestSpy = vi
+      .spyOn(api, 'extract')
+      .mockRejectedValueOnce(new api.ExtractApiError('Invalid input', 'INVALID_REQUEST', 400));
+    await expect(runPipeline('test')).rejects.toMatchObject({ status: 400 });
+    expect(badRequestSpy).toHaveBeenCalledTimes(1);
+
+    badRequestSpy.mockRestore();
+
+    const rateLimitSpy = vi
+      .spyOn(api, 'extract')
+      .mockRejectedValueOnce(new api.ExtractApiError('Rate limited', 'RATE_LIMITED', 429));
+    await expect(runPipeline('test')).rejects.toMatchObject({ status: 429 });
+    expect(rateLimitSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes AbortSignal from runPipeline through extract to fetch and ignores late responses', async () => {
+    const controller = new AbortController();
+    let passedSignal: AbortSignal | undefined;
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      passedSignal = init?.signal as AbortSignal | undefined;
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ projectType: 'generic', items: [] }),
+          });
+        }, 50);
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = runPipeline('test', undefined, controller.signal);
+    expect(passedSignal).toBeDefined();
+    expect(passedSignal?.aborted).toBe(false);
+
+    controller.abort();
+    expect(passedSignal?.aborted).toBe(true);
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('times out on the client after 30 seconds without retrying', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(api.createAbortError());
+        });
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = runPipeline('test');
+    const rejection = expect(promise).rejects.toMatchObject({
+      code: 'TIMEOUT',
+      status: 408,
+    });
+    await vi.advanceTimersByTimeAsync(api.CLIENT_TIMEOUT_MS);
+    await rejection;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports Retry-After wait time on 429 without auto-retrying', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': '45' }),
+      json: async () => ({ error: { code: 'RATE_LIMITED' } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(runPipeline('test')).rejects.toMatchObject({
+      status: 429,
+      code: 'RATE_LIMITED',
+      retryAfterSeconds: 45,
+      message: 'Rate limit reached. Please wait 45 seconds before trying again.',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('reports pipeline progress when each real stage begins', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseReply } from './parseReply';
-import type { Question, AuditItem } from '../../types';
+import { mergeReplyItems, parseReply } from './parseReply';
+import type { Question, AuditItem, ExtractResponse } from '../../types';
 
 describe('parseReply', () => {
   it('should extract answers from client reply', () => {
@@ -125,5 +125,84 @@ describe('parseReply', () => {
     expect(updatedItems).toHaveLength(1);
     expect(updatedItems[0].id).toBe('existing');
     expect(updatedItems[0].label).toBe('Confirmed');
+  });
+});
+
+describe('mergeReplyItems', () => {
+  it('merges quote-verified free-text client reply items into the checklist while keeping 1b, 2a parsing', () => {
+    const questions: Question[] = [
+      { id: 'q1', fieldId: 'budget', text: 'Budget?', options: ['Under $1000', 'Over $1000'], tier: 'must' },
+      { id: 'q2', fieldId: 'style', text: 'Style?', options: ['Minimal', 'Bold'], tier: 'should' },
+      { id: 'q3', fieldId: 'timeline', text: 'Timeline?', options: ['1 week', '1 month'], tier: 'must' },
+    ];
+    const currentAuditItems: AuditItem[] = [
+      { id: 'budget', field: 'budget', title: 'Budget', label: 'Missing', source: 'checklist' },
+      { id: 'style', field: 'style', title: 'Style', label: 'Missing', source: 'checklist' },
+      { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear', value: 'Quickly', quote: 'quickly', source: 'request' },
+    ];
+
+    const replyText = '1b, 2a. We need this launched by June 15 and also want an online booking form.';
+    const parsed = parseReply(replyText, questions, currentAuditItems);
+
+    const extractedReply: ExtractResponse = {
+      projectType: 'website',
+      items: [
+        {
+          id: 'reply-timeline',
+          category: 'date',
+          field: 'timeline',
+          text: 'June 15 launch',
+          quote: 'launched by June 15',
+          unclear: false,
+        },
+        {
+          id: 'reply-booking',
+          category: 'feature',
+          field: 'contact',
+          text: 'Online booking form',
+          quote: 'online booking form',
+          unclear: false,
+        },
+        {
+          id: 'reply-unverified',
+          category: 'constraint',
+          field: 'pages',
+          text: '10 pages',
+          quote: 'quote not in reply text',
+          unclear: false,
+        },
+      ],
+    };
+
+    const merged = mergeReplyItems(parsed.updatedItems, extractedReply, replyText, questions);
+
+    expect(parsed.answeredQuestions.map((q) => q.answer)).toEqual(['Over $1000', 'Minimal']);
+    expect(merged.updatedItems.find((i) => i.field === 'budget')).toMatchObject({
+      label: 'Confirmed',
+      value: 'Over $1000',
+      source: 'client_reply',
+    });
+    expect(merged.updatedItems.find((i) => i.field === 'style')).toMatchObject({
+      label: 'Confirmed',
+      value: 'Minimal',
+      source: 'client_reply',
+    });
+    expect(merged.updatedItems.find((i) => i.field === 'timeline')).toMatchObject({
+      label: 'Confirmed',
+      value: 'June 15 launch',
+      quote: 'launched by June 15',
+      source: 'client_reply',
+    });
+    expect(merged.updatedItems.find((i) => i.field === 'contact')).toMatchObject({
+      label: 'Confirmed',
+      value: 'Online booking form',
+      quote: 'online booking form',
+      source: 'client_reply',
+    });
+    expect(merged.updatedItems.find((i) => i.field === 'pages')).toMatchObject({
+      label: 'Unclear',
+      source: 'client_reply',
+    });
+    expect(merged.answeredQuestions.map((q) => q.fieldId)).toContain('timeline');
   });
 });

@@ -1,4 +1,8 @@
-import type { Question, AuditItem } from '../../types';
+import type { AuditItem, ExtractResponse, Label, Question } from '../../types';
+import { CHECKLISTS } from './checklists';
+import { normalizeQuote } from './normalize';
+import { matchVague } from './vagueWords';
+import { verifyQuotes } from './verifyQuotes';
 
 /**
  * Parse client reply text and match answers to questions
@@ -84,6 +88,94 @@ export function parseReply(
         quote,
         source: 'client_reply',
       });
+    }
+  }
+
+  return { updatedItems, answeredQuestions };
+}
+
+function findFieldTitle(fieldId: string): string | undefined {
+  for (const checklist of Object.values(CHECKLISTS)) {
+    const field = checklist.find((candidate) => candidate.id === fieldId);
+    if (field) return field.title;
+  }
+  return undefined;
+}
+
+/**
+ * Merge quote-verified items extracted from a free-text client reply into the checklist.
+ * Failed quote checks stay Unclear and never confirm an item.
+ */
+export function mergeReplyItems(
+  currentAuditItems: AuditItem[],
+  replyExtract: ExtractResponse,
+  replyMaskedText?: string,
+  questions: Question[] = [],
+): { updatedItems: AuditItem[]; answeredQuestions: Question[] } {
+  const verified = replyMaskedText === undefined
+    ? replyExtract
+    : verifyQuotes(replyExtract, replyMaskedText);
+  const updatedItems = [...currentAuditItems];
+  const confirmedByField = new Map<string, string>();
+
+  for (const [index, item] of verified.items.entries()) {
+    const hasQuote = item.quote.trim().length > 0;
+    const isVague = matchVague(`${item.text} ${item.quote}`) !== undefined;
+    const nextLabel: Label = !hasQuote || item.unclear || isVague ? 'Unclear' : 'Confirmed';
+
+    const existingIndex = item.field !== 'other'
+      ? updatedItems.findIndex((candidate) => candidate.field === item.field)
+      : updatedItems.findIndex((candidate) =>
+        candidate.id === item.id ||
+        normalizeQuote(candidate.title) === normalizeQuote(item.text),
+      );
+
+    if (existingIndex !== -1) {
+      const existing = updatedItems[existingIndex];
+      if (existing.source === 'client_reply' && existing.label === 'Confirmed' && nextLabel !== 'Confirmed') {
+        continue;
+      }
+      if (nextLabel === 'Confirmed') {
+        updatedItems[existingIndex] = {
+          ...existing,
+          label: 'Confirmed',
+          value: item.text,
+          quote: item.quote,
+          source: 'client_reply',
+        };
+        confirmedByField.set(existing.field, item.text);
+      } else if (existing.label === 'Missing' || existing.label === 'Unclear') {
+        updatedItems[existingIndex] = {
+          ...existing,
+          label: 'Unclear',
+          value: item.text,
+          quote: item.quote,
+          source: 'client_reply',
+        };
+      }
+      continue;
+    }
+
+    const title = findFieldTitle(item.field) ?? item.text;
+    updatedItems.push({
+      id: item.id || `reply-${item.field}-${index + 1}`,
+      field: item.field,
+      title,
+      label: nextLabel,
+      value: item.text,
+      quote: item.quote,
+      source: 'client_reply',
+    });
+    if (nextLabel === 'Confirmed') {
+      confirmedByField.set(item.field, item.text);
+    }
+  }
+
+  const answeredQuestions: Question[] = [];
+  for (const question of questions) {
+    const answer = confirmedByField.get(question.fieldId);
+    if (answer) {
+      answeredQuestions.push({ ...question, answer });
     }
   }
 

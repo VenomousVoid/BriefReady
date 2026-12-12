@@ -19,6 +19,30 @@ const COMPANY_WORDS = anyCase([
 const NOT_A_NAME_START =
   "Contact|Please|Dear|Our|The|We|With|From|Hi|Hello|Thanks|Regards|Call|Email|Mail|At|For|To|And|Also|Client|Company|Visit|Ask|Send|Meet";
 
+// Common English / brief words that must not be detected as person names
+export const COMMON_NON_NAME_WORDS = [
+  "Now", "Today", "Tomorrow", "Tonight", "Yesterday", "Soon", "Later", "Asap", "Anytime", "Immediately", "Urgent",
+  "Back", "Me", "Us", "You", "Him", "Her", "Them", "It", "This", "That", "These", "Those",
+  "My", "Our", "Your", "His", "Their", "Its", "The", "A", "An", "All", "Any", "Some", "Each", "Every", "Both", "No", "None",
+  "One", "Two", "First", "Next", "Last", "At", "On", "In", "To", "For", "From", "With", "By", "Of", "About",
+  "Before", "After", "Between", "During", "Until", "Via", "As", "If", "Or", "And", "But",
+  "Sir", "Sirs", "Madam", "Mam", "Maam", "Team", "Folks", "Guys", "Everyone", "Everybody", "Anyone", "Someone",
+  "Friend", "Friends", "Partner", "Partners", "Colleague", "Designer", "Developer", "Engineer", "Freelancer",
+  "Agency", "Vendor", "Staff", "Support", "Sales", "Admin", "Help", "Care", "Desk", "Center", "Centre", "Office",
+  "Department", "World", "There", "Here", "Again", "So", "Much", "Very", "More", "Most", "New", "Old",
+  "Good", "Great", "Best", "Warm", "Kind", "Happy", "Glad", "Sorry", "Please", "Welcome", "Note", "Update",
+  "Check", "Confirm", "Send", "Get", "Make", "Build", "Building", "Create", "Design", "Start", "Open", "Close",
+  "Button", "Booking", "Feature", "Option", "Request", "Form", "Page", "Site", "Website", "Web", "App", "Logo",
+  "Portal", "Dashboard", "Login", "Account", "Accounts", "Profile", "Side", "Review", "Reviews", "Feedback",
+  "Reply", "Details", "Detail", "Info", "Information", "Brief", "Scope", "Project", "Work", "Service", "Services",
+  "Product", "Products", "Brand", "Card", "List", "Data", "File", "Files", "Needs", "Need", "Wants", "Want",
+  "Requires", "Has", "Have", "Had", "Is", "Are", "Was", "Were", "Will", "Would", "Can", "Could", "Should",
+  "Must", "May", "Might", "Do", "Does", "Did", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+  "Saturday", "Sunday", "Morning", "Afternoon", "Evening", "Number", "Email", "Phone", "Flat", "House", "Plot",
+];
+
+const NOT_A_PERSON_WORD = COMMON_NON_NAME_WORDS.join("|");
+
 export const PATTERNS = [
   { type: "EMAIL", regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
   { type: "UPI", regex: /\b[A-Za-z0-9._-]+@[A-Za-z][A-Za-z0-9.-]*\b/g },
@@ -63,11 +87,11 @@ export const PATTERNS = [
     group: 1,
   },
 
-  // Address-style street and building lines; intentionally avoids guessing from city names alone.
+  // Address-style street and building lines; requires a real number or address structure.
   {
     type: "ADDRESS",
     regex:
-      /\b(?:\d{1,5}[A-Z]?\s+(?:[A-Za-z0-9.'#-]+\s+){0,4}(?:Road|Rd|Street|St|Avenue|Ave|Lane|Ln|Boulevard|Blvd|Drive|Marg|Nagar|Colony|Society)\b(?:,\s*[\w -]+){0,2}|(?:Flat|House|Plot|Building)\s*(?:No\.?\s*)?[\w/-]+(?:,\s*[\w.#/-]+){0,5})/gi,
+      /\b(?:\d{1,5}[A-Z]?\s+(?:[A-Za-z0-9.'#-]+\s+){0,4}(?:Road|Rd|Street|St|Avenue|Ave|Lane|Ln|Boulevard|Blvd|Drive|Marg|Nagar|Colony|Society)\b(?:,\s*[\w -]+){0,2}|(?:Flat|House|Plot|Building)[ \t]+(?:No\.?[ \t]*|#[ \t]*)?(?=[A-Za-z0-9/-]*\d)[A-Za-z0-9/-]+(?![ \t]+(?:pages?|websites?|sites?|apps?|screens?|features?|logos?|designs?|items?|days?|weeks?|months?|years?|hours?|rounds?|concepts?|versions?|people|users|clients?)\b)(?:,[ \t]*[A-Za-z0-9.#/-]+(?:[ \t]+[A-Za-z0-9.#/-]+){0,2}){0,4})/gi,
   },
 
   // People with a title: "Mr. Sharma", "Dr Anita Rao"
@@ -79,8 +103,10 @@ export const PATTERNS = [
   // "my name is raghav chaudhary" - strong signal, so lowercase names are accepted too
   {
     type: "PERSON",
-    regex:
-      /\b[Mm]y name is[ \t]+([A-Za-z]+(?:[ \t]+[A-Za-z]+)?)(?=[ \t]*[,.;!]|[ \t]*$|[ \t]+(?:from|fro|of|at|and|here)\b)/gm,
+    regex: new RegExp(
+      `\\b[Mm]y name is[ \\t]+(?!(?:${anyCase(COMMON_NON_NAME_WORDS)})\\b)([A-Za-z]+(?:[ \\t]+(?!(?:${anyCase(COMMON_NON_NAME_WORDS)})\\b)[A-Za-z]+)?)(?=[ \\t]*[,.;!]|[ \\t]*$|[ \\t]+(?:from|fro|of|at|and|here)\\b)`,
+      "gm"
+    ),
     group: 1,
   },
 
@@ -89,16 +115,20 @@ export const PATTERNS = [
   // full stop, end of line or a word like "from" follows it.
   {
     type: "PERSON",
-    regex:
-      /\b(?:[Ii] am|[Ii]['’]m)[ \t]+(?!(?:Not|Very|Happy|Glad|Sorry|Interested|Looking|Writing|Reaching|Working|Planning|Excited|Available|Currently|Also|Here|Urgent|Important|Please|Contacting|Hoping|Wondering|Trying|Sure|Fine|Ready|Based|Responsible|Part|Just|Still|Calling|Representing|Building|Running|Owner)\b)([A-Z][a-z]+(?:[ \t]+[A-Za-z]+(?=[ \t]*[,.;!]|[ \t]*$|[ \t]+(?:from|fro|of|at|here|calling|writing|working|and I|and my)\b))?)/gm,
+    regex: new RegExp(
+      `\\b(?:[Ii] am|[Ii]['’]m)[ \\t]+(?!(?:Not|Very|Interested|Looking|Writing|Reaching|Working|Planning|Excited|Available|Currently|Also|Urgent|Important|Contacting|Hoping|Wondering|Trying|Sure|Fine|Ready|Based|Responsible|Part|Just|Still|Calling|Representing|Running|Owner|${NOT_A_PERSON_WORD})\\b)([A-Z][a-z]+(?:[ \\t]+(?!(?:${anyCase(COMMON_NON_NAME_WORDS)})\\b)[A-Za-z]+(?=[ \\t]*[,.;!]|[ \\t]*$|[ \\t]+(?:from|fro|of|at|here|calling|writing|working|and I|and my)\\b))?)`,
+      "gm"
+    ),
     group: 1,
   },
 
   // Labels: "Name: Rahul", "Regards, Sneha", "Dear Priya", "Hi Amit"
   {
     type: "PERSON",
-    regex:
-      /\b(?:Name|Client|Customer|Contact person|Attn|Regards|Thanks|Thank you|Sincerely|Dear|Hi|Hello|Call)\b[ \t]*[:,-]?[ \t]*(?!(?:Sir|Sirs|Madam|Team|All|There|Everyone|Us|You|Again|So|Much|For|Mam)\b)([A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)?)/g,
+    regex: new RegExp(
+      `\\b(?:Name|Client|Customer|Contact person|Attn|Regards|Thanks|Thank you|Sincerely|Dear|Hi|Hello|Call)\\b[ \\t]*[:,-]?[ \\t]*(?!(?:${NOT_A_PERSON_WORD})\\b)([A-Z][a-z]+(?:[ \\t]+(?!(?:${NOT_A_PERSON_WORD})\\b)[A-Z][a-z]+)?)`,
+      "g"
+    ),
     group: 1,
   },
 

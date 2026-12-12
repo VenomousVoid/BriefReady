@@ -144,4 +144,30 @@ describe('privacy masking', () => {
       JSON.stringify({ maskedText: 'Request with [[PHONE_1]]' }),
     );
   });
+
+  it('does not mask "flat design", "building a website", or "house plot" as addresses', () => {
+    const raw = 'We want a flat design for building a website about a house plot.';
+    const result = maskText(raw);
+
+    expect(result.maskedText).toBe(raw);
+    expect(result.tokenMap).toEqual({});
+
+    const realAddress = 'Deliver to Flat 4B, Sunrise Apartments, Pune.';
+    const maskedReal = maskText(realAddress);
+    expect(maskedReal.maskedText).toContain('[[ADDRESS_1]]');
+    expect(restoreText(maskedReal.maskedText, maskedReal.tokenMap)).toBe(realAddress);
+  });
+
+  it('does not mask "Now" in "Call Now" or other common words as person names', () => {
+    const raw = 'Call Now to get started now. Client Portal and Hello World for Dear Team.';
+    const result = maskText(raw);
+
+    expect(result.maskedText).toBe(raw);
+    expect(result.tokenMap).toEqual({});
+
+    const withRealName = 'Call Rohan Now to discuss now.';
+    const maskedName = maskText(withRealName);
+    expect(maskedName.maskedText).toBe('Call [[PERSON_1]] Now to discuss now.');
+    expect(restoreText(maskedName.maskedText, maskedName.tokenMap)).toBe(withRealName);
+  });
 });
