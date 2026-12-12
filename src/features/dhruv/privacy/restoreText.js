@@ -1,10 +1,10 @@
-const TOKEN_REGEX = /\[\s*([A-Za-z_]+_\d+)\s*\]/g;
+const TOKEN_REGEX = /\[\[\s*([A-Za-z_]+_\d+)\s*\]\]/g;
 
 export function restoreText(text, tokenMap) {
   if (typeof text !== "string") return text;
 
   return text.replace(TOKEN_REGEX, (match, name) => {
-    const token = `[${name.toUpperCase()}]`;
+    const token = `[[${name.toUpperCase()}]]`;
     return tokenMap[token] !== undefined ? tokenMap[token] : match; // unknown token stays as is
   });
 }

@@ -233,6 +233,134 @@ h1 {
   border-radius: 12px;
 }
 
+.mask-card {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.1rem, 4vw, 1.65rem);
+  background: #fff;
+  border: 1px solid #e8e5de;
+  border-radius: 14px;
+}
+
+.mask-toggle,
+.mask-label {
+  display: block;
+  color: #24231f;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.mask-toggle input {
+  margin-right: 0.5rem;
+  accent-color: #295e4d;
+}
+
+.mask-source,
+.custom-mask-row input {
+  width: 100%;
+  padding: 0.85rem;
+  color: #292823;
+  background: #fcfcfa;
+  border: 1px solid #e4e1d9;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.mask-source {
+  min-height: 120px;
+  line-height: 1.6;
+}
+
+.custom-mask-controls {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.custom-mask-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.secondary-button {
+  padding: 0.65rem 0.9rem;
+  color: #295e4d;
+  background: #f0f7f3;
+  border: 1px solid #c9e0d3;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.secondary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mask-section-heading {
+  margin: 0;
+  color: #447a64;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.masked-preview {
+  min-height: 90px;
+  margin: 0;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: #fcfcfa;
+  border: 1px solid #e4e1d9;
+  border-radius: 8px;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.mask-empty {
+  margin: 0;
+  color: #77756e;
+  font-size: 0.9rem;
+}
+
+.hidden-values {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.hidden-values li {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem;
+  background: #f9f8f5;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.hidden-values code {
+  color: #447a64;
+}
+
+.text-button {
+  padding: 0;
+  color: #295e4d;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.mask-approve {
+  justify-self: start;
+}
+
 footer {
   margin-top: auto;
   padding: 1.5rem 1rem;

@@ -3,6 +3,7 @@
     { "source": "/mask", "destination": "/" },
     { "source": "/review", "destination": "/" },
     { "source": "/brief", "destination": "/" },
-    { "source": "/questions", "destination": "/" }
+    { "source": "/questions", "destination": "/" },
+    { "source": "/reply", "destination": "/" }
   ]
 }
