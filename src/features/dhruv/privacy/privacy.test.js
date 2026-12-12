@@ -58,6 +58,45 @@ describe('privacy masking', () => {
     expect(restore(result.maskedText, result.tokenMap)).toBe(raw);
   });
 
+  it('masks repeated person names and name parts case-insensitively without matching inside words', () => {
+    const raw = 'I am Aryan Mehta. Aryan Mehta, aryan mEhta, aryan and mEhta and Mehta, plus ARYAN; AryanMehta stays.';
+    const result = maskText(raw);
+
+    expect(restoreText(result.maskedText, result.tokenMap)).toBe(raw);
+    expect(result.maskedText).not.toMatch(/\bAryan\b/i);
+    expect(result.maskedText).not.toMatch(/\bMehta\b/i);
+    expect(result.maskedText).toContain('AryanMehta');
+    expect(Object.values(result.tokenMap)).toEqual(
+      expect.arrayContaining(['Aryan Mehta', 'aryan mEhta', 'aryan', 'mEhta', 'ARYAN', 'Mehta'])
+    );
+  });
+
+  it('masks repeated company names ignoring case and whole-word boundaries', () => {
+    const raw = 'Acme Solutions hired ACME SOLUTIONS, but AcmeSolutions stays visible.';
+    const result = maskText(raw);
+
+    expect(restoreText(result.maskedText, result.tokenMap)).toBe(raw);
+    expect(result.maskedText).not.toContain('Acme Solutions');
+    expect(result.maskedText).not.toContain('ACME SOLUTIONS');
+    expect(result.maskedText).toContain('AcmeSolutions');
+  });
+
+  it('detects a person introduced with a curly apostrophe', () => {
+    const raw = 'I’m Aryan Mehta.';
+    const result = maskText(raw);
+
+    expect(result.maskedText).toContain('[[PERSON_1]]');
+    expect(restoreText(result.maskedText, result.tokenMap)).toBe(raw);
+  });
+
+  it('suggests masking street addresses', () => {
+    const raw = 'Send the package to 12 MG Road, Ahmedabad.';
+    const result = maskText(raw);
+
+    expect(result.maskedText).toContain('[[ADDRESS_1]]');
+    expect(restoreText(result.maskedText, result.tokenMap)).toBe(raw);
+  });
+
   it('sends only masked text in the extraction request and verifies quotes while masked', async () => {
     const raw = 'Please call Mr. Rohan at 9876543210 about the website.';
     const maskedResult = mask(raw);

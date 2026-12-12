@@ -13,15 +13,17 @@ export function maskText(text, options = {}) {
   const findings = [];
   let indexMap = Array.from({ length: text.length }, (_, index) => index);
   function getToken(type, value, start, end) {
-    const key = type + ":" + value.trim().toLowerCase();
+    const normalizedValue = value.trim();
+    const key = type + ":" +
+      (type === "PERSON" || type === "COMPANY" ? normalizedValue : normalizedValue.toLowerCase());
     let token = valueToToken[key];
     if (!token) {
       counters[type] = (counters[type] || 0) + 1;
       token = `[[${type}_${counters[type]}]]`;
       valueToToken[key] = token;
-      tokenMap[token] = value.trim();
+      tokenMap[token] = normalizedValue;
     }
-    findings.push({ token, type, original: value.trim(), start, end });
+    findings.push({ token, type, original: normalizedValue, start, end });
     return token;
   }
   let masked = text;
@@ -69,5 +71,49 @@ export function maskText(text, options = {}) {
     masked = updated;
     indexMap = updatedIndexMap;
   }
+
+  const repeatedValues = findings.flatMap(({ type, original }) => {
+    if (type !== "PERSON" && type !== "COMPANY") return [];
+    if (type === "COMPANY") return [{ type, value: original }];
+
+    const name = original.replace(/^(?:Mr|Mrs|Ms|Miss|Dr|Prof|Shri|Smt)\.?\s+/i, "");
+    return [...new Set([original, ...name.split(/\s+/)])].map((value) => ({ type, value }));
+  });
+  const seenValues = new Set();
+  for (const { type, value } of repeatedValues) {
+    const key = `${type}:${value.toLowerCase()}`;
+    if (seenValues.has(key)) continue;
+    seenValues.add(key);
+
+    const phrase = value.trim().split(/\s+/).map((part) =>
+      part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    ).join("[ \\t]+");
+    const regex = new RegExp(`\\b${phrase}\\b`, "gi");
+    let updated = "";
+    let updatedIndexMap = [];
+    let copiedThrough = 0;
+    let match;
+    while ((match = regex.exec(masked)) !== null) {
+      const matchStart = match.index;
+      const matchEnd = matchStart + match[0].length;
+      updated += masked.slice(copiedThrough, matchStart);
+      updatedIndexMap.push(...indexMap.slice(copiedThrough, matchStart));
+
+      const originalStart = indexMap[matchStart];
+      const originalEnd = indexMap[matchEnd - 1] + 1;
+      const token = getToken(type, match[0], originalStart, originalEnd);
+      updated += token;
+      updatedIndexMap.push(...Array(token.length).fill(originalStart));
+      copiedThrough = matchEnd;
+    }
+
+    if (copiedThrough > 0) {
+      updated += masked.slice(copiedThrough);
+      updatedIndexMap.push(...indexMap.slice(copiedThrough));
+      masked = updated;
+      indexMap = updatedIndexMap;
+    }
+  }
+
   return { maskedText: masked, tokenMap, findings };
 }

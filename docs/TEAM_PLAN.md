@@ -28,37 +28,37 @@ Confirm the exact submission time with the organisers. If you will miss your han
 
 ### Turn 2: Dhruv (masking)
 - [ ] Regex for phone, email, UPI
-- [ ] Suggestions for names, company suffixes, amounts, addresses, private links
+- [x] Suggestions for names, company suffixes, amounts, addresses, private links
 - [ ] Token map, `mask()`, `restore()`, with tests
 - [ ] Manual select to hide, unhide
 - [ ] "What the AI will see" preview screen
 - [ ] Plug in: paste → mask → preview → `/api/extract`
 
 ### Turn 3: Arun (logic)
-- [ ] Zod schemas, one retry, manual fallback
+- [x] Zod schemas, one retry, manual fallback
 - [ ] Quote verifier
 - [ ] Audit engine, checklists (website, app, logo, generic), contradiction flags
 - [ ] Question ranking and Must / Should / Can assume tiers
-- [ ] Readiness score, Definition of Done, responsibility data, open-ended scope flags
-- [ ] Scope-diff logic (New scope / Changed / Already covered, with quotes)
+- [x] Readiness score, Definition of Done, responsibility data, open-ended scope flags
+- [x] Scope-diff logic (New scope / Changed / Already covered, with quotes)
 - [ ] Tests for the verifier and audit
 - [ ] Plug in: API response → validate → verify → audit
 
 ### Turn 4: Kunal (core screens)
-- [ ] Review screen: original beside Confirmed / Unclear / Missing
-- [ ] Vague-word options
-- [ ] Editable and copyable brief
-- [ ] Questions screen with Other / Not sure, copyable message
-- [ ] Client answer flow, reply parser (replies go through masking), assumption ledger
-- [ ] Style cards
+- [x] Review screen: original beside Confirmed / Unclear / Missing
+- [x] Vague-word options
+- [x] Editable and copyable brief
+- [x] Questions with Other / Not sure, lettered options, and a copyable message
+- [x] Client answer flow, reply parser (approved replies go through masking), assumption ledger
+- [x] Style cards
 - [ ] Plug in: **core runs end to end on the live link**
 
 ### Turn 5: Aryan (remaining frontend and finish)
-- [ ] Readiness, Definition of Done and responsibility screens
-- [ ] Scope-diff screen
-- [ ] UI polish, mobile layout, loading and error states, accessibility basics
+- [x] Readiness, Definition of Done and responsibility sections
+- [x] Scope-diff view
+- [x] UI polish, mobile layout, loading and error states, accessibility basics
 - [ ] End-to-end testing and bug fixes
-- [ ] README, architecture notes, AI and library disclosure
+- [x] README, architecture notes, AI and library disclosure
 - [ ] Sign-in and saved briefs with Supabase, **only if everything else is stable**
 
 **If time runs short, cut:** sign-in first, then scope diff, then style cards. Core is never cut.
@@ -142,8 +142,8 @@ export interface Question {
 
 1. **Confirmed needs an exact quote** found in the text. A failed check becomes Unclear.
 2. **The model never writes the brief.** A fixed template does.
-3. **Only masked text leaves the browser.**
-4. **Assumed never becomes Confirmed** without a client reply.
+3. **Only the exact approved masked preview leaves the browser.** Revealing a chip is local-only; the token map is never sent.
+4. **Assumed never becomes Confirmed** without a matching client reply.
 5. The brief is marked **"Draft, not a contract"**.
 
 ## 5. Handover and Git rules
@@ -176,3 +176,15 @@ Do not create a server or backend. We use a Vercel function in api/.
 If you need a new package or a type change, tell me first.
 Use React + TypeScript and add tests for pure logic.
 ```
+
+## 7. Current implementation notes
+
+- Mask, review, brief, questions, and reply work from one responsive workspace. Legacy step URLs return to it; `/test` remains available for demos and is labelled sample data.
+- Loading progress follows real pipeline stages. Extraction retries once, then offers Retry or a browser-only manual checklist fallback.
+- Confirmed details retain an exact quote. Draft option selections do not confirm anything; “Use assumption” records `Assumed` in the ledger. Only a parsed client reply can confirm an assumption.
+- Copied questions number each question and letter every option, including Other and Not sure. Free-form Other replies use `1d: details`; Not sure never confirms an answer.
+- Client replies have a masked preview and approval step. The approved masked reply is extracted and compared with original scope through `diffScope()`.
+- Definition of Done and responsibility sections show extracted deliverables/features and responsibility items with their quotes. Empty sections state when details were not extracted.
+- The address matcher is a suggestion, not a guarantee; review the masked preview before approving it.
+- The 30-request evaluation set and gold labels still need to be assembled and reviewed. No evaluation score is claimed in this plan or README.
+- Sign-in and saved briefs remain out of scope; no new backend or dependency was added.

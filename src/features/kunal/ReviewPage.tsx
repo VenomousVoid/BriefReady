@@ -4,7 +4,7 @@ import { restore } from '../dhruv/privacyAdapter';
 import type { AuditItem } from '../../types';
 
 export default function ReviewPage() {
-  const { maskResult, extractResponse, auditItems } = useBrief();
+  const { rawText, maskResult, extractResponse, auditItems } = useBrief();
   const navigate = useNavigate();
   const tokenMap = maskResult?.tokenMap ?? {};
 
@@ -48,9 +48,7 @@ export default function ReviewPage() {
         <section className="review-section original-section">
           <h2 className="section-heading">Original Request</h2>
           <div className="original-card">
-            <p className="original-text">
-              {restore(maskResult?.maskedText ?? '', tokenMap)}
-            </p>
+            <OriginalRequest text={rawText} />
           </div>
         </section>
 
@@ -106,6 +104,10 @@ export default function ReviewPage() {
       </div>
     </main>
   );
+}
+
+export function OriginalRequest({ text }: { text: string }) {
+  return <p className="original-text">{text}</p>;
 }
 
 function ReviewItem({ item }: { item: AuditItem }) {

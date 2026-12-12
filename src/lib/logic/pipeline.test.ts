@@ -46,4 +46,17 @@ describe('pipeline', () => {
     expect(extractSpy).toHaveBeenCalledTimes(2);
     expect(result.extractResponse).toBeDefined();
   });
+
+  it('reports pipeline progress when each real stage begins', async () => {
+    vi.spyOn(api, 'extract').mockResolvedValue({ projectType: 'generic', items: [] });
+    const progress = vi.fn();
+
+    await runPipeline('test', progress);
+
+    expect(progress.mock.calls).toEqual([
+      ['reading'],
+      ['checking-quotes'],
+      ['building-questions'],
+    ]);
+  });
 });

@@ -12,12 +12,18 @@ export interface PipelineResult {
   readiness: ReadinessResult;
 }
 
+export type PipelineStage = 'reading' | 'checking-quotes' | 'building-questions';
+
 /**
  * Run the full pipeline: extract -> verify quotes -> audit -> questions -> readiness
  */
-export async function runPipeline(maskedText: string): Promise<PipelineResult> {
+export async function runPipeline(
+  maskedText: string,
+  onProgress?: (stage: PipelineStage) => void,
+): Promise<PipelineResult> {
   // Call extract with retry once on failure
   let extractResponse: ExtractResponse;
+  onProgress?.('reading');
   try {
     extractResponse = await extract(maskedText);
   } catch (error) {
@@ -26,12 +32,14 @@ export async function runPipeline(maskedText: string): Promise<PipelineResult> {
   }
 
   // Verify quotes
+  onProgress?.('checking-quotes');
   const verified = verifyQuotes(extractResponse, maskedText);
 
   // Audit
   const auditItems = audit(verified);
 
   // Build questions
+  onProgress?.('building-questions');
   const questions = buildQuestions(auditItems);
 
   // Calculate readiness

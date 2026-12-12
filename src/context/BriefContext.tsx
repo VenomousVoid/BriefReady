@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import type {
   AuditItem,
   ExtractResponse,
@@ -14,9 +23,9 @@ interface BriefContextValue {
   extractResponse: ExtractResponse | null;
   setExtractResponse: (response: ExtractResponse | null) => void;
   auditItems: AuditItem[];
-  setAuditItems: (items: AuditItem[]) => void;
+  setAuditItems: Dispatch<SetStateAction<AuditItem[]>>;
   questions: Question[];
-  setQuestions: (questions: Question[]) => void;
+  setQuestions: Dispatch<SetStateAction<Question[]>>;
 }
 
 const BriefContext = createContext<BriefContextValue | null>(null);

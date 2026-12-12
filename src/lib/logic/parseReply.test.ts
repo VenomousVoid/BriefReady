@@ -72,6 +72,39 @@ describe('parseReply', () => {
     expect(answeredQuestions).toHaveLength(0);
   });
 
+  it('matches numbered letter answers', () => {
+    const questions: Question[] = [
+      { id: 'q1', fieldId: 'budget', text: 'Budget?', options: ['Under $1000', 'Over $1000'], tier: 'must' },
+      { id: 'q2', fieldId: 'style', text: 'Style?', options: ['Minimal', 'Bold'], tier: 'should' },
+    ];
+
+    const { answeredQuestions } = parseReply('1b, 2a', questions, []);
+
+    expect(answeredQuestions.map((question) => question.answer)).toEqual(['Over $1000', 'Minimal']);
+  });
+
+  it('accepts a specified Other answer but never confirms Not sure', () => {
+    const questions: Question[] = [
+      { id: 'q1', fieldId: 'scope', text: 'What else?', options: ['A', 'B'], tier: 'must' },
+      { id: 'q2', fieldId: 'budget', text: 'Budget?', options: ['Fixed', 'Not sure yet'], tier: 'should' },
+    ];
+
+    const result = parseReply('1c: add a booking page, 2b', questions, []);
+
+    expect(result.answeredQuestions).toHaveLength(1);
+    expect(result.answeredQuestions[0].answer).toBe('Other: add a booking page');
+    expect(result.updatedItems[0].quote).toBe('add a booking page');
+  });
+
+  it('does not confirm substring matches or unsure replies', () => {
+    const questions: Question[] = [
+      { id: 'q1', fieldId: 'decision', text: 'Proceed?', options: ['No', 'Yes'], tier: 'must' },
+    ];
+
+    expect(parseReply('I do not know yet', questions, []).answeredQuestions).toHaveLength(0);
+    expect(parseReply('Not sure', questions, []).answeredQuestions).toHaveLength(0);
+  });
+
   it('should preserve existing audit items', () => {
     const questions: Question[] = [];
     const currentAuditItems: AuditItem[] = [

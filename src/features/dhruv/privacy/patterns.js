@@ -63,6 +63,13 @@ export const PATTERNS = [
     group: 1,
   },
 
+  // Address-style street and building lines; intentionally avoids guessing from city names alone.
+  {
+    type: "ADDRESS",
+    regex:
+      /\b(?:\d{1,5}[A-Z]?\s+(?:[A-Za-z0-9.'#-]+\s+){0,4}(?:Road|Rd|Street|St|Avenue|Ave|Lane|Ln|Boulevard|Blvd|Drive|Marg|Nagar|Colony|Society)\b(?:,\s*[\w -]+){0,2}|(?:Flat|House|Plot|Building)\s*(?:No\.?\s*)?[\w/-]+(?:,\s*[\w.#/-]+){0,5})/gi,
+  },
+
   // People with a title: "Mr. Sharma", "Dr Anita Rao"
   {
     type: "PERSON",
@@ -83,7 +90,7 @@ export const PATTERNS = [
   {
     type: "PERSON",
     regex:
-      /\b(?:[Ii] am|[Ii]'m)[ \t]+(?!(?:Not|Very|Happy|Glad|Sorry|Interested|Looking|Writing|Reaching|Working|Planning|Excited|Available|Currently|Also|Here|Urgent|Important|Please|Contacting|Hoping|Wondering|Trying|Sure|Fine|Ready|Based|Responsible|Part|Just|Still|Calling|Representing|Building|Running|Owner)\b)([A-Z][a-z]+(?:[ \t]+[A-Za-z]+(?=[ \t]*[,.;!]|[ \t]*$|[ \t]+(?:from|fro|of|at|here|calling|writing|working|and I|and my)\b))?)/gm,
+      /\b(?:[Ii] am|[Ii]['’]m)[ \t]+(?!(?:Not|Very|Happy|Glad|Sorry|Interested|Looking|Writing|Reaching|Working|Planning|Excited|Available|Currently|Also|Here|Urgent|Important|Please|Contacting|Hoping|Wondering|Trying|Sure|Fine|Ready|Based|Responsible|Part|Just|Still|Calling|Representing|Building|Running|Owner)\b)([A-Z][a-z]+(?:[ \t]+[A-Za-z]+(?=[ \t]*[,.;!]|[ \t]*$|[ \t]+(?:from|fro|of|at|here|calling|writing|working|and I|and my)\b))?)/gm,
     group: 1,
   },
 
@@ -91,7 +98,7 @@ export const PATTERNS = [
   {
     type: "PERSON",
     regex:
-      /\b(?:Name|Client|Customer|Contact person|Attn|Regards|Thanks|Thank you|Sincerely|Dear|Hi|Hello)\b[ \t]*[:,-]?[ \t]*(?!(?:Sir|Sirs|Madam|Team|All|There|Everyone|Us|You|Again|So|Much|For|Mam)\b)([A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)?)/g,
+      /\b(?:Name|Client|Customer|Contact person|Attn|Regards|Thanks|Thank you|Sincerely|Dear|Hi|Hello|Call)\b[ \t]*[:,-]?[ \t]*(?!(?:Sir|Sirs|Madam|Team|All|There|Everyone|Us|You|Again|So|Much|For|Mam)\b)([A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+)?)/g,
     group: 1,
   },
 
