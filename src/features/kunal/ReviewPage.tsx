@@ -1,32 +1,18 @@
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBrief } from '../../context/BriefContext';
-import { audit } from '../../lib/logic/audit';
-import { buildQuestions } from '../../lib/logic/questions';
+import { restore } from '../dhruv/privacyAdapter';
 import type { AuditItem } from '../../types';
 
 export default function ReviewPage() {
-  const { rawText, extractResponse, auditItems, setAuditItems, setQuestions } = useBrief();
+  const { maskResult, extractResponse, auditItems } = useBrief();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    // Run audit if we have extractResponse but no audit items
-    if (extractResponse && auditItems.length === 0) {
-      const items = audit(extractResponse);
-      setAuditItems(items);
-      const questions = buildQuestions(items);
-      setQuestions(questions);
-    }
-
-    setLoading(false);
-  }, [extractResponse, auditItems.length, setAuditItems, setQuestions]);
+  const tokenMap = maskResult?.tokenMap ?? {};
 
   function continueToBrief() {
     navigate('/brief');
   }
 
-  if (loading || !extractResponse) {
+  if (!extractResponse) {
     return (
       <main className="page-content placeholder-page">
         <p className="eyebrow">Step 3 · Review</p>
@@ -39,9 +25,15 @@ export default function ReviewPage() {
     );
   }
 
-  const confirmed = auditItems.filter((item) => item.label === 'Confirmed');
-  const unclear = auditItems.filter((item) => item.label === 'Unclear');
-  const missing = auditItems.filter((item) => item.label === 'Missing');
+  const displayItems = auditItems.map((item) => ({
+    ...item,
+    title: restore(item.title, tokenMap),
+    value: item.value === undefined ? undefined : restore(item.value, tokenMap),
+    quote: item.quote === undefined ? undefined : restore(item.quote, tokenMap),
+  }));
+  const confirmed = displayItems.filter((item) => item.label === 'Confirmed');
+  const unclear = displayItems.filter((item) => item.label === 'Unclear');
+  const missing = displayItems.filter((item) => item.label === 'Missing');
 
   return (
     <main className="page-content review-page">
@@ -56,7 +48,9 @@ export default function ReviewPage() {
         <section className="review-section original-section">
           <h2 className="section-heading">Original Request</h2>
           <div className="original-card">
-            <p className="original-text">{rawText}</p>
+            <p className="original-text">
+              {restore(maskResult?.maskedText ?? '', tokenMap)}
+            </p>
           </div>
         </section>
 

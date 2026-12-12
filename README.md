@@ -1,6 +1,6 @@
 # BriefReady
 
-BriefReady turns a pasted client request into a verified, editable brief. Only masked text should be sent to the extraction API; the masking step is not connected to the API yet.
+BriefReady turns a pasted client request into a verified, editable brief. Review detected and manually selected values before approving the masked text for extraction; the token map stays in the browser.
 
 ## Requirements
 
@@ -42,4 +42,4 @@ npm test
 3. Deploy. Vercel builds the Vite app and serves `api/extract.ts` as a serverless function.
 4. Verify the app routes load on refresh and confirm the API key is configured only in Vercel environment variables.
 
-The Vercel rewrite rules serve the client app for `/mask`, `/review`, `/brief`, and `/questions` without rewriting `/api` requests.
+The Vercel rewrite rules serve the client app for `/mask`, `/review`, `/brief`, `/questions`, and `/reply` without rewriting `/api` requests.

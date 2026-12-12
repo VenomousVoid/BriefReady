@@ -21,6 +21,7 @@ const NOT_A_NAME_START =
 
 export const PATTERNS = [
   { type: "EMAIL", regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
+  { type: "UPI", regex: /\b[A-Za-z0-9._-]+@[A-Za-z][A-Za-z0-9.-]*\b/g },
 
   // URL: last character must not be punctuation, so "www.acme.in." keeps its full stop
   { type: "URL", regex: /\b(?:https?:\/\/|www\.)[^\s<>"')]*[^\s<>"')\].,;:!?]/gi },

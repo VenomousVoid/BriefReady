@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBrief } from '../../context/BriefContext';
 import { buildBrief } from '../../lib/brief/buildBrief';
+import { restore } from '../dhruv/privacyAdapter';
 
 export default function BriefPage() {
-  const { auditItems } = useBrief();
+  const { auditItems, maskResult } = useBrief();
   const navigate = useNavigate();
   const [briefText, setBriefText] = useState('');
   const [copied, setCopied] = useState(false);
+  const tokenMap = maskResult?.tokenMap ?? {};
 
   useEffect(() => {
     // Generate brief from audit items if available
@@ -19,7 +21,7 @@ export default function BriefPage() {
 
   async function copyToClipboard() {
     try {
-      await navigator.clipboard.writeText(briefText);
+      await navigator.clipboard.writeText(restore(briefText, tokenMap));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
@@ -68,7 +70,7 @@ export default function BriefPage() {
         <textarea
           id="brief-editor"
           className="brief-editor"
-          value={briefText}
+          value={restore(briefText, tokenMap)}
           onChange={(e) => setBriefText(e.target.value)}
           rows={20}
         />

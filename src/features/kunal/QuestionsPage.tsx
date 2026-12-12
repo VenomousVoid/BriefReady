@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBrief } from '../../context/BriefContext';
 import type { Question } from '../../types';
+import { restore } from '../dhruv/privacyAdapter';
 
 export default function QuestionsPage() {
-  const { questions, setQuestions } = useBrief();
+  const { questions, setQuestions, maskResult } = useBrief();
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
+  const tokenMap = maskResult?.tokenMap ?? {};
 
   useEffect(() => {
     // No redirect - allow viewing even without questions
@@ -34,8 +36,8 @@ export default function QuestionsPage() {
     if (mustQuestions.length > 0) {
       lines.push('Important questions:');
       mustQuestions.forEach((q, index) => {
-        lines.push(`${index + 1}. ${q.text}`);
-        q.options.forEach((opt) => lines.push(`   - ${opt}`));
+        lines.push(`${index + 1}. ${restore(q.text, tokenMap)}`);
+        q.options.forEach((opt) => lines.push(`   - ${restore(opt, tokenMap)}`));
         lines.push('   - Other');
         lines.push('   - Not sure');
         lines.push('');
@@ -48,8 +50,8 @@ export default function QuestionsPage() {
       }
       shouldQuestions.forEach((q, index) => {
         const num = mustQuestions.length > 0 ? mustQuestions.length + index + 1 : index + 1;
-        lines.push(`${num}. ${q.text}`);
-        q.options.forEach((opt) => lines.push(`   - ${opt}`));
+        lines.push(`${num}. ${restore(q.text, tokenMap)}`);
+        q.options.forEach((opt) => lines.push(`   - ${restore(opt, tokenMap)}`));
         lines.push('   - Other');
         lines.push('   - Not sure');
         lines.push('');
@@ -111,6 +113,7 @@ export default function QuestionsPage() {
                   key={question.id}
                   question={question}
                   onAnswerChange={handleAnswerChange}
+                  tokenMap={tokenMap}
                 />
               ))}
             </div>
@@ -129,6 +132,7 @@ export default function QuestionsPage() {
                   key={question.id}
                   question={question}
                   onAnswerChange={handleAnswerChange}
+                  tokenMap={tokenMap}
                 />
               ))}
             </div>
@@ -147,6 +151,7 @@ export default function QuestionsPage() {
                   key={question.id}
                   question={question}
                   onAnswerChange={handleAnswerChange}
+                  tokenMap={tokenMap}
                 />
               ))}
             </div>
@@ -170,14 +175,15 @@ export default function QuestionsPage() {
 interface QuestionCardProps {
   question: Question;
   onAnswerChange: (questionId: string, answer: string) => void;
+  tokenMap: Record<string, string>;
 }
 
-function QuestionCard({ question, onAnswerChange }: QuestionCardProps) {
-  const allOptions = [...question.options, 'Other', 'Not sure'];
+function QuestionCard({ question, onAnswerChange, tokenMap }: QuestionCardProps) {
+  const allOptions = [...question.options.map((option) => restore(option, tokenMap)), 'Other', 'Not sure'];
 
   return (
     <div className="question-card">
-      <h3 className="question-text">{question.text}</h3>
+      <h3 className="question-text">{restore(question.text, tokenMap)}</h3>
       <div className="question-options">
         {allOptions.map((option) => (
           <label key={option} className="option-label">
@@ -194,7 +200,7 @@ function QuestionCard({ question, onAnswerChange }: QuestionCardProps) {
       </div>
       {question.assumption && (
         <p className="question-assumption">
-          <strong>Safe assumption:</strong> {question.assumption}
+          <strong>Safe assumption:</strong> {restore(question.assumption, tokenMap)}
         </p>
       )}
     </div>

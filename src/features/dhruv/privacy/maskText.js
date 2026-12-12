@@ -2,8 +2,8 @@ import { PATTERNS } from "./patterns.js";
 /**
  * maskText("Mail rahul@x.com", { enableOptional: ["AMOUNT"] })
  * returns { maskedText, tokenMap, findings }
- *   tokenMap: { "[EMAIL_1]": "rahul@x.com" }   <- keep this in the browser ONLY
- *   findings: [{ token, type, original }]      <- for showing in the UI
+ *   tokenMap: { "[[EMAIL_1]]": "rahul@x.com" } <- keep this in the browser ONLY
+ *   findings: [{ token, type, original, start, end }]
  */
 export function maskText(text, options = {}) {
   const enableOptional = options.enableOptional || [];
@@ -11,27 +11,63 @@ export function maskText(text, options = {}) {
   const valueToToken = {};  // "TYPE:value" -> token (same value = same token)
   const counters = {};      // TYPE -> how many so far
   const findings = [];
-  function getToken(type, value) {
+  let indexMap = Array.from({ length: text.length }, (_, index) => index);
+  function getToken(type, value, start, end) {
     const key = type + ":" + value.trim().toLowerCase();
-    if (valueToToken[key]) return valueToToken[key];
-    counters[type] = (counters[type] || 0) + 1;
-    const token = `[${type}_${counters[type]}]`;
-    valueToToken[key] = token;
-    tokenMap[token] = value.trim();
-    findings.push({ token, type, original: value.trim() });
+    let token = valueToToken[key];
+    if (!token) {
+      counters[type] = (counters[type] || 0) + 1;
+      token = `[[${type}_${counters[type]}]]`;
+      valueToToken[key] = token;
+      tokenMap[token] = value.trim();
+    }
+    findings.push({ token, type, original: value.trim(), start, end });
     return token;
   }
   let masked = text;
-  for (const rule of PATTERNS) {
+  const customPatterns = (options.customValues || [])
+    .filter((value) => value.trim())
+    .map((value) => ({
+      type: "CUSTOM",
+      regex: new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
+    }));
+  for (const rule of [...customPatterns, ...PATTERNS]) {
     if (rule.optional && !enableOptional.includes(rule.type)) continue;
-    masked = masked.replace(rule.regex, (...args) => {
-      const match = args[0];
-      if (rule.group) {
-        const captured = args[rule.group];
-        return match.replace(captured, getToken(rule.type, captured));
-      }
-      return getToken(rule.type, match);
-    });
+    const regex = new RegExp(rule.regex.source, rule.regex.flags);
+    let updated = "";
+    let updatedIndexMap = [];
+    let copiedThrough = 0;
+    let match;
+    while ((match = regex.exec(masked)) !== null) {
+      const matchStart = match.index;
+      const matchEnd = matchStart + match[0].length;
+      updated += masked.slice(copiedThrough, matchStart);
+      updatedIndexMap.push(...indexMap.slice(copiedThrough, matchStart));
+
+      const value = rule.group ? match[rule.group] : match[0];
+      const valueStart = matchStart + (rule.group ? match[0].lastIndexOf(value) : 0);
+      const originalStart = indexMap[valueStart];
+      const originalEnd = indexMap[valueStart + value.length - 1] + 1;
+      const token = getToken(rule.type, value, originalStart, originalEnd);
+      const replacement = rule.group
+        ? match[0].slice(0, valueStart - matchStart) +
+          token +
+          match[0].slice(valueStart - matchStart + value.length)
+        : token;
+      updated += replacement;
+      updatedIndexMap.push(...Array(replacement.length).fill(originalStart));
+      copiedThrough = matchEnd;
+      if (!regex.global) break;
+      if (match[0] === "") regex.lastIndex += 1;
+    }
+
+    if (copiedThrough === 0) {
+      continue;
+    }
+    updated += masked.slice(copiedThrough);
+    updatedIndexMap.push(...indexMap.slice(copiedThrough));
+    masked = updated;
+    indexMap = updatedIndexMap;
   }
   return { maskedText: masked, tokenMap, findings };
 }

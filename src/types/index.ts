@@ -1,6 +1,7 @@
 export type TokenType =
   | 'PERSON' | 'PHONE' | 'EMAIL' | 'UPI'
-  | 'COMPANY' | 'AMOUNT' | 'ADDRESS' | 'LINK';
+  | 'COMPANY' | 'AMOUNT' | 'ADDRESS' | 'LINK'
+  | 'PAN' | 'AADHAAR' | 'CARD' | 'GSTIN' | 'IFSC' | 'CUSTOM';
 
 export interface MaskSuggestion { start: number; end: number; value: string; type: TokenType; }
 
