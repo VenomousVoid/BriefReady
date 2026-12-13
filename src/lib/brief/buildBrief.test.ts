@@ -89,4 +89,70 @@ describe('buildBrief', () => {
     expect(briefWithQuotes).toContain('Need a cafe website');
     expect(briefWithQuotes).toContain('next week');
   });
+
+  it('copies edited brief text instead of generated text and preserves edits across a new client reply', async () => {
+    const { parseReply } = await import('../logic/parseReply');
+    const {
+      clearBriefEdits,
+      getActiveBriefText,
+      hasNewBriefInformation,
+      keepBriefEdits,
+      saveBriefEdits,
+    } = await import('./buildBrief');
+
+    const initialItems: AuditItem[] = [
+      {
+        id: 'website',
+        field: 'website',
+        title: 'Website',
+        label: 'Confirmed',
+        value: 'Cafe site for Rohan',
+        quote: 'cafe site',
+        source: 'request',
+      },
+      {
+        id: 'budget',
+        field: 'budget',
+        title: 'Budget',
+        label: 'Missing',
+        source: 'checklist',
+      },
+    ];
+    const generatedBefore = buildBrief(initialItems);
+    const editedText = 'Custom brief for Rohan\n- Cafe website\n- Budget TBD';
+
+    const copiedTexts: string[] = [];
+    const copyActiveBrief = (text: string) => {
+      copiedTexts.push(text);
+    };
+
+    let editState = saveBriefEdits(editedText, generatedBefore);
+    expect(getActiveBriefText(generatedBefore, editState.editedBrief)).toBe(editedText);
+    copyActiveBrief(getActiveBriefText(generatedBefore, editState.editedBrief));
+    expect(copiedTexts[0]).toBe(editedText);
+    expect(hasNewBriefInformation(editState, generatedBefore)).toBe(false);
+
+    // Simulate a new client reply answering the budget question
+    const reply = parseReply(
+      '1a',
+      [{ id: 'q-budget', fieldId: 'budget', text: 'Budget?', options: ['$2,000'], tier: 'must' }],
+      initialItems,
+    );
+    const generatedAfterReply = buildBrief(reply.updatedItems);
+    expect(generatedAfterReply).toContain('Budget: $2,000');
+
+    // Edits survive the reply and Copy brief still copies the exact edited text
+    expect(editState.editedBrief).toBe(editedText);
+    expect(hasNewBriefInformation(editState, generatedAfterReply)).toBe(true);
+    expect(getActiveBriefText(generatedAfterReply, editState.editedBrief)).toBe(editedText);
+
+    // Keeping edits dismisses the notice while preserving the edited text
+    editState = keepBriefEdits(editState, generatedAfterReply);
+    expect(hasNewBriefInformation(editState, generatedAfterReply)).toBe(false);
+    expect(getActiveBriefText(generatedAfterReply, editState.editedBrief)).toBe(editedText);
+
+    // Replacing/resetting clears edits so the updated generated brief is copied
+    editState = clearBriefEdits();
+    expect(getActiveBriefText(generatedAfterReply, editState.editedBrief)).toBe(generatedAfterReply);
+  });
 });

@@ -39,6 +39,9 @@ export interface AuditItem {
   quote?: string;
   source: Source;
   deferred?: boolean;
+  previousLabel?: Label;
+  previousValue?: string;
+  previousSource?: Source;
 }
 
 export type Tier = 'must' | 'should' | 'assume';

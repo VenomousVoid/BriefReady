@@ -904,4 +904,116 @@ describe('Two-screen UI rendering', () => {
     expect(disabledRuleMatch?.[0]).toContain('background: var(--green);');
     expect(disabledRuleMatch?.[0]).not.toContain('var(--brown)');
   });
+
+  it('renders Edit brief button, edited text with account note, new-info prompt, priority labels, and Undo on assumed items', () => {
+    const questions: Question[] = [
+      { id: 'timeline', fieldId: 'timeline', text: 'When do you need this?', options: ['2 weeks'], tier: 'must' },
+      { id: 'budget', fieldId: 'budget', text: 'What is your budget?', options: ['$2,000'], tier: 'should' },
+      { id: 'hosting', fieldId: 'hosting', text: 'Do you have hosting?', options: ['Yes'], tier: 'assume', assumption: 'Client provides hosting' },
+    ];
+    const items: AuditItem[] = [
+      { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe site', source: 'request' },
+      { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Missing', source: 'checklist' },
+      { id: 'budget', field: 'budget', title: 'Budget', label: 'Missing', source: 'checklist' },
+      { id: 'hosting', field: 'hosting', title: 'Hosting', label: 'Missing', source: 'checklist' },
+      {
+        id: 'content',
+        field: 'content',
+        title: 'Text and images',
+        label: 'Assumed',
+        value: 'Client provides all text and photos',
+        previousLabel: 'Missing',
+        previousSource: 'checklist',
+        source: 'user',
+      },
+    ];
+
+    const baseProps = {
+      rawText: 'Need a cafe site.',
+      isSampleMode: false,
+      manualFallback: false,
+      includeQuotesWhenCopying: false,
+      visibleAuditItems: items,
+      pendingQuestions: questions,
+      itemChanges: {},
+      tokenMap: {},
+      draftAnswers: {},
+      otherDrafts: {},
+      readinessResult: { score: 50, settled: 2, total: 5, blockers: [] },
+      flags: [],
+      extractResponse: { projectType: 'website' as const, items: [] },
+      scopeChanges: [],
+      briefCopied: false,
+      questionsCopied: false,
+      copyError: '',
+      replyButtonRef: { current: null },
+      onStartOver: () => {},
+      onToggleIncludeQuotesWhenCopying: () => {},
+      onCopyBrief: () => {},
+      onCopyQuestions: () => {},
+      onSelectDraftAnswer: () => {},
+      onChangeOtherDraft: () => {},
+      onUseAssumption: () => {},
+      onUndoAssumption: () => {},
+      onOpenReply: () => {},
+    };
+
+    const defaultMarkup = renderToStaticMarkup(createElement(ScreenTwo, baseProps));
+    expect(defaultMarkup).toContain('>Edit brief<');
+    expect(defaultMarkup.indexOf('Edit brief')).toBeLessThan(defaultMarkup.indexOf('Copy brief'));
+    expect(defaultMarkup).toContain('>Must ask<');
+    expect(defaultMarkup).toContain('>Should ask<');
+    expect(defaultMarkup).toContain('>Can assume<');
+    expect(defaultMarkup).toContain('>Undo<');
+    expect(defaultMarkup).toContain('Undo assumption: Text and images');
+
+    const editedWithNewInfoMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        editedBrief: 'My edited brief text for the cafe.',
+        hasNewBriefInfo: true,
+      }),
+    );
+    expect(editedWithNewInfoMarkup).toContain('My edited brief text for the cafe.');
+    expect(editedWithNewInfoMarkup).toContain('Text edits are not saved to your account.');
+    expect(editedWithNewInfoMarkup).toContain('The brief has new information');
+    expect(editedWithNewInfoMarkup).toContain('>Replace with updated brief<');
+    expect(editedWithNewInfoMarkup).toContain('>Keep my edits<');
+
+    const detailsWithUndoMarkup = renderToStaticMarkup(
+      createElement(DetailsPage, {
+        rawText: 'Need a cafe site.',
+        visibleAuditItems: items,
+        tokenMap: {},
+        readinessResult: { score: 50, settled: 2, total: 5, blockers: [] },
+        flags: [],
+        extractResponse: { projectType: 'website', items: [] },
+        scopeChanges: [],
+        onBackToAnalysis: () => {},
+        onViewTodo: () => {},
+        onUndoAssumption: () => {},
+      }),
+    );
+    expect(detailsWithUndoMarkup).toContain('Undo assumption: Text and images');
+
+    const todoWithUndoMarkup = renderToStaticMarkup(
+      createElement(TodoPage, {
+        title: 'Cafe site',
+        description: 'Website project: Cafe site.',
+        deadline: '2026-12-20',
+        tasks: [],
+        assumedItems: [{ id: 'content', title: 'Text and images', value: 'Client provides all text and photos' }],
+        pendingCount: 0,
+        deadlineConfirmed: true,
+        onBackToAnalysis: () => {},
+        onToggleTask: () => {},
+        onEditTask: () => {},
+        onAddTask: () => {},
+        onRemoveTask: () => {},
+        onMoveTask: () => {},
+        onUndoAssumption: () => {},
+      }),
+    );
+    expect(todoWithUndoMarkup).toContain('Undo assumption: Text and images');
+  });
 });

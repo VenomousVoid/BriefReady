@@ -156,6 +156,17 @@ function reMaskAuditItem(
     ...(item.quote !== undefined
       ? { quote: reMaskText(item.quote, maskAmounts, customValues, workingTokenMap, existingTokens) }
       : {}),
+    ...(item.previousValue !== undefined
+      ? {
+          previousValue: reMaskText(
+            item.previousValue,
+            maskAmounts,
+            customValues,
+            workingTokenMap,
+            existingTokens,
+          ),
+        }
+      : {}),
   };
 }
 

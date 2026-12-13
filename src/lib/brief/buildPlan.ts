@@ -1,7 +1,8 @@
-import type { AuditItem, ExtractResponse, ProjectType, Question } from '../../types';
+import type { AuditItem, ExtractResponse, Label, ProjectType, Question } from '../../types';
 import { isTimelineItemConfirmed } from '../logic/deadline';
 import { isContactDetailItem, isDeferredItem } from '../logic/itemClassification';
 import { normalizeQuote } from '../logic/normalize';
+import { buildQuestions } from '../logic/questions';
 
 export interface TodoTask {
   id: string;
@@ -289,4 +290,79 @@ export function syncTodoTasks(
   }
 
   return nextTasks;
+}
+
+export function applyAssumptionToAuditItems(
+  items: AuditItem[],
+  question: Question,
+): AuditItem[] {
+  if (!question.assumption || question.fieldId === 'timeline') return items;
+  return items.map((item) => {
+    if (item.field !== question.fieldId) return item;
+    if (item.label === 'Assumed') return item;
+    return {
+      ...item,
+      previousLabel: item.label,
+      ...(item.value !== undefined ? { previousValue: item.value } : {}),
+      previousSource: item.source,
+      label: 'Assumed',
+      value: question.assumption,
+      source: 'user',
+    };
+  });
+}
+
+export function undoAssumptionInState(
+  items: AuditItem[],
+  questions: Question[],
+  targetItemId: string,
+): { auditItems: AuditItem[]; questions: Question[] } {
+  const target = items.find((item) => item.id === targetItemId);
+  if (!target || target.label !== 'Assumed') {
+    return { auditItems: items, questions };
+  }
+
+  const hasRecordedPrevious = target.previousLabel !== undefined;
+  const fallbackLabel: Label = target.quote?.trim() ? 'Unclear' : 'Missing';
+  const restoredLabel = target.previousLabel ?? fallbackLabel;
+  const restoredValue = hasRecordedPrevious
+    ? target.previousValue
+    : (target.quote?.trim() ? target.quote : undefined);
+  const restoredSource =
+    target.previousSource ?? (target.quote?.trim() ? 'request' : 'checklist');
+
+  const nextItems = items.map((item) => {
+    if (item.id !== targetItemId) return item;
+    return {
+      id: item.id,
+      field: item.field,
+      title: item.title,
+      label: restoredLabel,
+      source: restoredSource,
+      ...(restoredValue !== undefined ? { value: restoredValue } : {}),
+      ...(item.quote !== undefined ? { quote: item.quote } : {}),
+      ...(item.deferred !== undefined ? { deferred: item.deferred } : {}),
+    };
+  });
+
+  let foundQuestion = false;
+  let nextQuestions = questions.map((question) => {
+    if (question.fieldId !== target.field) return question;
+    foundQuestion = true;
+    if (question.answer === undefined) return question;
+    const { answer: _removed, ...rest } = question;
+    return rest;
+  });
+
+  if (!foundQuestion) {
+    const rebuilt = buildQuestions(nextItems).find((q) => q.fieldId === target.field);
+    if (rebuilt) {
+      nextQuestions = [...nextQuestions, rebuilt];
+    }
+  }
+
+  return {
+    auditItems: nextItems,
+    questions: nextQuestions,
+  };
 }

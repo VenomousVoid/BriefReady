@@ -5,6 +5,12 @@ import { matchVague } from './vagueWords';
 
 const MAX_MUST_QUESTIONS = 5;
 
+export const QUESTION_TIER_LABELS: Record<Tier, string> = {
+  must: 'Must ask',
+  should: 'Should ask',
+  assume: 'Can assume',
+};
+
 /**
  * Build questions from Missing and Unclear items.
  * Deadline (timeline) is required: if there is no confirmed date or duration

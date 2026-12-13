@@ -32,6 +32,8 @@ export interface PendingAuthState {
   missingTokenMap: boolean;
   todoTasks?: TodoTask[] | null;
   dismissedTodoSourceIds?: string[];
+  editedBrief?: string | null;
+  editedBriefAckGenerated?: string | null;
 }
 
 function getSessionStorage(): Storage | null {

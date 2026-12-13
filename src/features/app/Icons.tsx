@@ -544,3 +544,31 @@ export function FileTextIcon({ className }: { className?: string }) {
   );
 }
 
+export function UndoIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      height="16"
+      viewBox="0 0 16 16"
+      width="16"
+    >
+      <path
+        d="M5.5 4.5 2.5 7.5l3 3"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M3 7.5h6.5a3.5 3.5 0 1 1 0 7H7.5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.65"
+      />
+    </svg>
+  );
+}
+

@@ -187,4 +187,81 @@ describe('buildPlan fixed templates', () => {
       'Website · Sunrise Cafe menu site, Table booking, Online payments (+3 more) · Deadline: 2026-12-20',
     );
   });
+
+  it('restores earlier label and value, brings the question back, and updates readiness, description, and TODO when undoing an assumption', async () => {
+    const { readiness } = await import('../logic/readiness');
+    const { applyAssumptionToAuditItems, undoAssumptionInState } = await import('./buildPlan');
+
+    const baseItems: AuditItem[] = [
+      { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe site', source: 'request' },
+      { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Confirmed', value: '2026-12-20', source: 'user' },
+      { id: 'content', field: 'content', title: 'Text and images', label: 'Missing', source: 'checklist' },
+      { id: 'hosting', field: 'hosting', title: 'Hosting', label: 'Unclear', value: 'Somewhere cheap', quote: 'somewhere cheap', source: 'request' },
+    ];
+    const baseQuestions: Question[] = [
+      {
+        id: 'content',
+        fieldId: 'content',
+        text: 'Who provides text and images?',
+        options: ['Client provides all', 'I will write it'],
+        tier: 'assume',
+        assumption: 'Client provides all text and photos',
+      },
+      {
+        id: 'hosting',
+        fieldId: 'hosting',
+        text: 'Do you already have a domain and hosting?',
+        options: ['Client has both', 'Need setup'],
+        tier: 'should',
+        assumption: 'Client arranges domain and hosting',
+      },
+    ];
+
+    const initialReadiness = readiness(baseItems);
+    expect(getPendingQuestions(baseQuestions, baseItems).map((q) => q.fieldId)).toEqual(['content', 'hosting']);
+
+    // Assume both Missing ('content') and Unclear ('hosting') items
+    let assumedItems = applyAssumptionToAuditItems(baseItems, baseQuestions[0]);
+    assumedItems = applyAssumptionToAuditItems(assumedItems, baseQuestions[1]);
+
+    expect(getPendingQuestions(baseQuestions, assumedItems)).toEqual([]);
+    expect(readiness(assumedItems).score).toBe(100);
+    expect(buildProjectDescription('website', assumedItems)).toContain('2 items are listed separately as Assumed.');
+    expect(getAssumedItems(assumedItems)).toHaveLength(2);
+    expect(hasPendingBriefWork(baseQuestions, assumedItems)).toBe(false);
+
+    // Undo the Unclear item ('hosting') -> restores label 'Unclear' and value 'Somewhere cheap'
+    const afterUndoHosting = undoAssumptionInState(assumedItems, baseQuestions, 'hosting');
+    const restoredHosting = afterUndoHosting.auditItems.find((i) => i.id === 'hosting');
+    expect(restoredHosting?.label).toBe('Unclear');
+    expect(restoredHosting?.value).toBe('Somewhere cheap');
+    expect(restoredHosting?.source).toBe('request');
+    expect(restoredHosting?.previousLabel).toBeUndefined();
+    expect(getPendingQuestions(afterUndoHosting.questions, afterUndoHosting.auditItems).map((q) => q.fieldId)).toEqual(['hosting']);
+    expect(readiness(afterUndoHosting.auditItems).score).toBeLessThan(100);
+    expect(buildProjectDescription('website', afterUndoHosting.auditItems)).toContain('1 item is listed separately as Assumed.');
+    expect(getAssumedItems(afterUndoHosting.auditItems).map((i) => i.id)).toEqual(['content']);
+    expect(hasPendingBriefWork(afterUndoHosting.questions, afterUndoHosting.auditItems)).toBe(true);
+
+    // Undo the Missing item ('content') -> restores label 'Missing' and undefined value, and matches initial readiness & description
+    const afterUndoContent = undoAssumptionInState(
+      afterUndoHosting.auditItems,
+      afterUndoHosting.questions,
+      'content',
+    );
+    const restoredContent = afterUndoContent.auditItems.find((i) => i.id === 'content');
+    expect(restoredContent?.label).toBe('Missing');
+    expect(restoredContent?.value).toBeUndefined();
+    expect(restoredContent?.source).toBe('checklist');
+    expect(getPendingQuestions(afterUndoContent.questions, afterUndoContent.auditItems).map((q) => q.fieldId)).toEqual(['content', 'hosting']);
+    expect(readiness(afterUndoContent.auditItems)).toEqual(initialReadiness);
+    expect(buildProjectDescription('website', afterUndoContent.auditItems)).toBe(
+      buildProjectDescription('website', baseItems),
+    );
+    expect(getAssumedItems(afterUndoContent.auditItems)).toEqual([]);
+    expect(syncTodoTasks(null, afterUndoContent.auditItems).map((t) => t.sourceItemId)).toEqual([
+      'website',
+      'timeline',
+    ]);
+  });
 });

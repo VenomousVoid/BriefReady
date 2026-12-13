@@ -14,6 +14,7 @@ import {
   EditIcon,
   PlusIcon,
   TrashIcon,
+  UndoIcon,
   XIcon,
 } from './Icons';
 
@@ -31,6 +32,7 @@ interface TodoPageProps {
   onAddTask: (text: string) => void;
   onRemoveTask: (taskId: string) => void;
   onMoveTask: (index: number, direction: -1 | 1) => void;
+  onUndoAssumption?: (itemId: string) => void;
 }
 
 export function TodoPage({
@@ -47,6 +49,7 @@ export function TodoPage({
   onAddTask,
   onRemoveTask,
   onMoveTask,
+  onUndoAssumption,
 }: TodoPageProps) {
   const [newTaskText, setNewTaskText] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -324,9 +327,22 @@ export function TodoPage({
               </p>
               <ul className="detail-list assumed-list">
                 {assumedItems.map((item) => (
-                  <li key={item.id}>
-                    <span className="assumed-tag">Assumed</span>{' '}
-                    <span>{item.title}: {item.value}</span>
+                  <li className="assumed-item-row" key={item.id}>
+                    <div className="assumed-item-text">
+                      <span className="assumed-tag">Assumed</span>{' '}
+                      <span>{item.title}: {item.value}</span>
+                    </div>
+                    {onUndoAssumption && (
+                      <button
+                        aria-label={`Undo assumption: ${item.title}`}
+                        className="btn btn-secondary btn-compact"
+                        onClick={() => onUndoAssumption(item.id)}
+                        type="button"
+                      >
+                        <UndoIcon />
+                        <span>Undo</span>
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

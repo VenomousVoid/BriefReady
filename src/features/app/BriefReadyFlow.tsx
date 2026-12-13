@@ -3,14 +3,23 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBrief } from '../../context/BriefContext';
 import { isAbortError } from '../../lib/api';
-import { buildBrief } from '../../lib/brief/buildBrief';
 import {
+  buildBrief,
+  clearBriefEdits,
+  getActiveBriefText,
+  hasNewBriefInformation,
+  keepBriefEdits,
+  saveBriefEdits,
+} from '../../lib/brief/buildBrief';
+import {
+  applyAssumptionToAuditItems,
   buildProjectDescription,
   getAssumedItems,
   getConfirmedDeadline,
   getPendingQuestions,
   hasConfirmedDeadline,
   syncTodoTasks,
+  undoAssumptionInState,
 } from '../../lib/brief/buildPlan';
 import { stashPendingAuthState } from '../../lib/briefs/authStash';
 import {
@@ -102,6 +111,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setTodoTasks,
     dismissedTodoSourceIds,
     setDismissedTodoSourceIds,
+    editedBrief,
+    setEditedBrief,
+    editedBriefAckGenerated,
+    setEditedBriefAckGenerated,
     requestedView,
     clearRequestedView,
     restoredFromAuthStash,
@@ -221,6 +234,18 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     () => buildBrief(visibleAuditItems, { includeQuotes: includeQuotesWhenCopying }),
     [visibleAuditItems, includeQuotesWhenCopying],
   );
+  const briefEditState = useMemo(
+    () => ({ editedBrief, acknowledgedGenerated: editedBriefAckGenerated }),
+    [editedBrief, editedBriefAckGenerated],
+  );
+  const activeBriefText = useMemo(
+    () => getActiveBriefText(generatedBrief, editedBrief),
+    [generatedBrief, editedBrief],
+  );
+  const hasNewBriefInfo = useMemo(
+    () => hasNewBriefInformation(briefEditState, generatedBrief),
+    [briefEditState, generatedBrief],
+  );
   const syncedTodoTasks = useMemo(
     () => syncTodoTasks(todoTasks, visibleAuditItems, dismissedTodoSourceIds),
     [todoTasks, visibleAuditItems, dismissedTodoSourceIds],
@@ -325,6 +350,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setActiveView('review');
     setDismissedTodoSourceIds([]);
     setTodoTasks(null);
+    setEditedBrief(null);
+    setEditedBriefAckGenerated(null);
   }, [
     sampleData,
     restoredFromAuthStash,
@@ -354,6 +381,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setExistingTokensFloor,
     setDismissedTodoSourceIds,
     setTodoTasks,
+    setEditedBrief,
+    setEditedBriefAckGenerated,
   ]);
 
   function cancelRequest(userTriggered = false) {
@@ -393,6 +422,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setSaveError('');
     setActiveView('review');
     setDismissedTodoSourceIds([]);
+    setEditedBrief(null);
+    setEditedBriefAckGenerated(null);
   }
 
   function hideSelectedText() {
@@ -442,6 +473,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setActiveView('review');
     setDismissedTodoSourceIds([]);
     setTodoTasks(null);
+    setEditedBrief(null);
+    setEditedBriefAckGenerated(null);
 
     try {
       const result = await runPipeline(
@@ -510,14 +543,28 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setActiveView('review');
     setDismissedTodoSourceIds([]);
     setTodoTasks(null);
+    setEditedBrief(null);
+    setEditedBriefAckGenerated(null);
   }
 
   function markAssumed(question: Question) {
     if (!question.assumption || question.fieldId === 'timeline') return;
     setSaveStatus('');
-    setAuditItems((current) => current.map((item) => item.field === question.fieldId
-      ? { ...item, label: 'Assumed', value: question.assumption, source: 'user' }
-      : item));
+    setAuditItems((current) => applyAssumptionToAuditItems(current, question));
+  }
+
+  function undoAssumption(itemOrId: AuditItem | string) {
+    const targetId = typeof itemOrId === 'string' ? itemOrId : itemOrId.id;
+    setSaveStatus('');
+    const next = undoAssumptionInState(auditItems, questions, targetId);
+    setAuditItems(next.auditItems);
+    setQuestions(next.questions);
+    setItemChanges((current) => {
+      if (!(targetId in current)) return current;
+      const copy = { ...current };
+      delete copy[targetId];
+      return copy;
+    });
   }
 
   function confirmQuestion(question: Question, confirmedValue: string) {
@@ -531,10 +578,11 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     const existingItem = auditItems.find((item) => item.field === question.fieldId);
     const updatedItem: AuditItem = existingItem
       ? {
-          ...existingItem,
+          id: existingItem.id,
+          field: existingItem.field,
+          title: existingItem.title,
           label: 'Confirmed',
           value: cleanValue,
-          quote: undefined,
           source: 'user',
           deferred: false,
         }
@@ -840,9 +888,27 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     });
   }
 
+  function handleSaveEditedBrief(text: string) {
+    const next = saveBriefEdits(text, generatedBrief, briefEditState);
+    setEditedBrief(next.editedBrief);
+    setEditedBriefAckGenerated(next.acknowledgedGenerated);
+  }
+
+  function handleResetEditedBrief() {
+    const next = clearBriefEdits();
+    setEditedBrief(next.editedBrief);
+    setEditedBriefAckGenerated(next.acknowledgedGenerated);
+  }
+
+  function handleKeepBriefEdits() {
+    const next = keepBriefEdits(briefEditState, generatedBrief);
+    setEditedBrief(next.editedBrief);
+    setEditedBriefAckGenerated(next.acknowledgedGenerated);
+  }
+
   async function copyBrief() {
     try {
-      await navigator.clipboard.writeText(generatedBrief);
+      await navigator.clipboard.writeText(activeBriefText);
       if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
       setBriefCopied(true);
       setCopyError('');
@@ -952,6 +1018,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             scopeChanges={scopeChanges}
             onBackToAnalysis={() => setActiveView('review')}
             onViewTodo={() => setActiveView('todo')}
+            onUndoAssumption={undoAssumption}
           />
         ) : activeView === 'todo' ? (
           <TodoPage
@@ -968,6 +1035,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onAddTask={addTodoTask}
             onRemoveTask={removeTodoTask}
             onMoveTask={moveTodoTask}
+            onUndoAssumption={undoAssumption}
           />
         ) : (
           <ScreenTwo
@@ -975,6 +1043,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             isSampleMode={isSampleMode}
             manualFallback={manualFallback}
             includeQuotesWhenCopying={includeQuotesWhenCopying}
+            generatedBrief={generatedBrief}
+            editedBrief={editedBrief}
+            hasNewBriefInfo={hasNewBriefInfo}
             visibleAuditItems={visibleAuditItems}
             pendingQuestions={pendingQuestions}
             itemChanges={itemChanges}
@@ -1000,11 +1071,16 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onStartOver={startOver}
             onToggleIncludeQuotesWhenCopying={setIncludeQuotesWhenCopying}
             onCopyBrief={copyBrief}
+            onSaveEditedBrief={handleSaveEditedBrief}
+            onResetEditedBrief={handleResetEditedBrief}
+            onReplaceWithUpdatedBrief={handleResetEditedBrief}
+            onKeepBriefEdits={handleKeepBriefEdits}
             onCopyQuestions={copyQuestions}
             onSelectDraftAnswer={updateDraftAnswer}
             onChangeOtherDraft={setOtherDraft}
             onConfirmQuestion={confirmQuestion}
             onUseAssumption={markAssumed}
+            onUndoAssumption={undoAssumption}
             onOpenReply={openReplyPopup}
             onViewDetails={() => setActiveView('details')}
             onViewTodo={() => setActiveView('todo')}

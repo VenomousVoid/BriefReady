@@ -58,6 +58,17 @@ describe('buildBriefSavePayload', () => {
         label: 'Missing',
         source: 'checklist',
       },
+      {
+        id: 'hosting',
+        field: 'hosting',
+        title: 'Hosting',
+        label: 'Assumed',
+        value: 'Client arranges hosting',
+        previousLabel: 'Unclear',
+        previousValue: 'Ask Priya Sharma at 9876543210',
+        previousSource: 'request',
+        source: 'user',
+      },
     ];
 
     const questions: Question[] = [

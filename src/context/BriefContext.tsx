@@ -84,6 +84,10 @@ interface BriefContextValue {
   setTodoTasks: Dispatch<SetStateAction<TodoTask[] | null>>;
   dismissedTodoSourceIds: string[];
   setDismissedTodoSourceIds: Dispatch<SetStateAction<string[]>>;
+  editedBrief: string | null;
+  setEditedBrief: Dispatch<SetStateAction<string | null>>;
+  editedBriefAckGenerated: string | null;
+  setEditedBriefAckGenerated: Dispatch<SetStateAction<string | null>>;
   requestedView: 'review' | 'details' | 'todo' | null;
   clearRequestedView: () => void;
   restoredFromAuthStash: boolean;
@@ -190,6 +194,12 @@ export function BriefProvider({ children }: { children: ReactNode }) {
   const [dismissedTodoSourceIds, setDismissedTodoSourceIds] = useState<string[]>(
     () => (Array.isArray(initialStash?.dismissedTodoSourceIds) ? initialStash.dismissedTodoSourceIds : []),
   );
+  const [editedBrief, setEditedBrief] = useState<string | null>(
+    () => (typeof initialStash?.editedBrief === 'string' ? initialStash.editedBrief : null),
+  );
+  const [editedBriefAckGenerated, setEditedBriefAckGenerated] = useState<string | null>(
+    () => (typeof initialStash?.editedBriefAckGenerated === 'string' ? initialStash.editedBriefAckGenerated : null),
+  );
   const [requestedView, setRequestedView] = useState<'review' | 'details' | 'todo' | null>(null);
 
   // Clear the sessionStorage stash once restored on mount so it never lingers.
@@ -233,6 +243,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setExistingTokensFloor([]);
     setTodoTasks(null);
     setDismissedTodoSourceIds([]);
+    setEditedBrief(null);
+    setEditedBriefAckGenerated(null);
     setRequestedView(null);
     setRestoredFromAuthStash(false);
   }, []);
@@ -254,6 +266,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setQuestions([]);
     setTodoTasks(null);
     setDismissedTodoSourceIds([]);
+    setEditedBrief(null);
+    setEditedBriefAckGenerated(null);
     setRequestedView(null);
   }, []);
 
@@ -327,6 +341,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setDismissedTodoSourceIds(
         Array.isArray(brief.dismissed_todo_source_ids) ? brief.dismissed_todo_source_ids : [],
       );
+      setEditedBrief(null);
+      setEditedBriefAckGenerated(null);
       setRequestedView(targetView);
       setRestoredFromAuthStash(false);
     },
@@ -357,6 +373,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       missingTokenMap,
       todoTasks,
       dismissedTodoSourceIds,
+      editedBrief,
+      editedBriefAckGenerated,
     }),
     [
       rawText,
@@ -380,6 +398,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       missingTokenMap,
       todoTasks,
       dismissedTodoSourceIds,
+      editedBrief,
+      editedBriefAckGenerated,
     ],
   );
 
@@ -434,6 +454,10 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setTodoTasks,
       dismissedTodoSourceIds,
       setDismissedTodoSourceIds,
+      editedBrief,
+      setEditedBrief,
+      editedBriefAckGenerated,
+      setEditedBriefAckGenerated,
       requestedView,
       clearRequestedView,
       restoredFromAuthStash,
@@ -468,6 +492,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       existingTokensFloor,
       todoTasks,
       dismissedTodoSourceIds,
+      editedBrief,
+      editedBriefAckGenerated,
       requestedView,
       clearRequestedView,
       restoredFromAuthStash,

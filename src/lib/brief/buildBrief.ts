@@ -72,3 +72,61 @@ export function buildBrief(items: AuditItem[], options: BuildBriefOptions = {}):
 
   return lines.join('\n');
 }
+
+export interface BriefEditState {
+  editedBrief: string | null;
+  acknowledgedGenerated: string | null;
+}
+
+export function getActiveBriefText(
+  generatedBrief: string,
+  editedBrief: string | null,
+): string {
+  return editedBrief !== null ? editedBrief : generatedBrief;
+}
+
+export function saveBriefEdits(
+  editedText: string,
+  currentGeneratedBrief: string,
+  previousState?: BriefEditState,
+): BriefEditState {
+  const acknowledgedGenerated =
+    previousState?.editedBrief !== null &&
+    previousState?.acknowledgedGenerated !== null &&
+    previousState?.acknowledgedGenerated !== undefined
+      ? previousState.acknowledgedGenerated
+      : currentGeneratedBrief;
+  return {
+    editedBrief: editedText,
+    acknowledgedGenerated,
+  };
+}
+
+export function hasNewBriefInformation(
+  state: BriefEditState,
+  currentGeneratedBrief: string,
+): boolean {
+  return (
+    state.editedBrief !== null &&
+    state.acknowledgedGenerated !== null &&
+    currentGeneratedBrief !== state.acknowledgedGenerated
+  );
+}
+
+export function keepBriefEdits(
+  state: BriefEditState,
+  currentGeneratedBrief: string,
+): BriefEditState {
+  if (state.editedBrief === null) return state;
+  return {
+    editedBrief: state.editedBrief,
+    acknowledgedGenerated: currentGeneratedBrief,
+  };
+}
+
+export function clearBriefEdits(): BriefEditState {
+  return {
+    editedBrief: null,
+    acknowledgedGenerated: null,
+  };
+}

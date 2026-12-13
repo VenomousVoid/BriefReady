@@ -61,12 +61,16 @@ describe('authStash', () => {
       includeQuotesWhenCopying: false,
       activeBriefId: null,
       missingTokenMap: false,
+      editedBrief: 'Custom brief for Rohan',
+      editedBriefAckGenerated: 'Generated brief',
     });
 
     expect(sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY)).toBeTruthy();
     const restored = peekPendingAuthState();
     expect(restored?.rawText).toBe('Need a cafe site for Rohan');
     expect(restored?.submittedTokenMap).toEqual({ '[[PERSON_1]]': 'Rohan' });
+    expect(restored?.editedBrief).toBe('Custom brief for Rohan');
+    expect(restored?.editedBriefAckGenerated).toBe('Generated brief');
 
     clearPendingAuthState();
     expect(sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY)).toBeNull();

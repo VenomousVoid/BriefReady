@@ -5,7 +5,7 @@ import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse } from '../../types';
 import { restore } from '../dhruv/privacyAdapter';
-import { ArrowLeftIcon, ArrowRightIcon } from './Icons';
+import { ArrowLeftIcon, ArrowRightIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
 
 interface DetailsPageProps {
@@ -18,6 +18,7 @@ interface DetailsPageProps {
   scopeChanges: ScopeDiffItem[];
   onBackToAnalysis: () => void;
   onViewTodo: () => void;
+  onUndoAssumption?: (itemId: string) => void;
 }
 
 const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
@@ -38,6 +39,7 @@ export function DetailsPage({
   scopeChanges,
   onBackToAnalysis,
   onViewTodo,
+  onUndoAssumption,
 }: DetailsPageProps) {
   const projectType = extractResponse?.projectType ?? 'generic';
   const description = buildProjectDescription(projectType, visibleAuditItems);
@@ -72,9 +74,22 @@ export function DetailsPage({
               <h3 className="subsection-title">Assumed</h3>
               <ul className="detail-list">
                 {assumedItems.map((item) => (
-                  <li key={item.id}>
-                    <span className="assumed-tag">Assumed</span>{' '}
-                    <span>{item.title}: {item.value}</span>
+                  <li className="assumed-item-row" key={item.id}>
+                    <div className="assumed-item-text">
+                      <span className="assumed-tag">Assumed</span>{' '}
+                      <span>{item.title}: {item.value}</span>
+                    </div>
+                    {onUndoAssumption && (
+                      <button
+                        aria-label={`Undo assumption: ${item.title}`}
+                        className="btn btn-secondary btn-compact"
+                        onClick={() => onUndoAssumption(item.id)}
+                        type="button"
+                      >
+                        <UndoIcon />
+                        <span>Undo</span>
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

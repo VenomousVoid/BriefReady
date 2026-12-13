@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { buildBrief } from '../../lib/brief/buildBrief';
 import { hasConfirmedDateOrDuration } from '../../lib/logic/deadline';
 import type { Flag } from '../../lib/logic/flags';
 import {
@@ -8,6 +9,7 @@ import {
   isDeferredItem,
 } from '../../lib/logic/itemClassification';
 import { normalizeQuote } from '../../lib/logic/normalize';
+import { QUESTION_TIER_LABELS } from '../../lib/logic/questions';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
@@ -23,9 +25,13 @@ import {
   ChevronUpIcon,
   CircleIcon,
   CopyIcon,
+  EditIcon,
   LogInIcon,
+  RefreshIcon,
   ReplyIcon,
   SaveIcon,
+  UndoIcon,
+  XIcon,
 } from './Icons';
 
 interface ScreenTwoProps {
@@ -33,6 +39,9 @@ interface ScreenTwoProps {
   isSampleMode: boolean;
   manualFallback: boolean;
   includeQuotesWhenCopying: boolean;
+  generatedBrief?: string;
+  editedBrief?: string | null;
+  hasNewBriefInfo?: boolean;
   visibleAuditItems: AuditItem[];
   pendingQuestions: Question[];
   itemChanges: Record<string, ItemChangeTag>;
@@ -59,11 +68,16 @@ interface ScreenTwoProps {
   onStartOver: () => void;
   onToggleIncludeQuotesWhenCopying: (checked: boolean) => void;
   onCopyBrief: () => void;
+  onSaveEditedBrief?: (text: string) => void;
+  onResetEditedBrief?: () => void;
+  onReplaceWithUpdatedBrief?: () => void;
+  onKeepBriefEdits?: () => void;
   onCopyQuestions: () => void;
   onSelectDraftAnswer: (questionId: string, answer: string) => void;
   onChangeOtherDraft: (questionId: string, value: string) => void;
   onConfirmQuestion?: (question: Question, confirmedValue: string) => void;
   onUseAssumption: (question: Question) => void;
+  onUndoAssumption?: (item: AuditItem) => void;
   onOpenReply: () => void;
   onViewDetails?: () => void;
   onViewTodo?: () => void;
@@ -147,6 +161,9 @@ export function ScreenTwo({
   isSampleMode,
   manualFallback,
   includeQuotesWhenCopying,
+  generatedBrief,
+  editedBrief = null,
+  hasNewBriefInfo = false,
   visibleAuditItems,
   pendingQuestions,
   itemChanges,
@@ -173,11 +190,16 @@ export function ScreenTwo({
   onStartOver,
   onToggleIncludeQuotesWhenCopying,
   onCopyBrief,
+  onSaveEditedBrief,
+  onResetEditedBrief,
+  onReplaceWithUpdatedBrief,
+  onKeepBriefEdits,
   onCopyQuestions,
   onSelectDraftAnswer,
   onChangeOtherDraft,
   onConfirmQuestion,
   onUseAssumption,
+  onUndoAssumption,
   onOpenReply,
   onViewDetails,
   onViewTodo,
@@ -191,10 +213,21 @@ export function ScreenTwo({
   const deferred = visibleAuditItems.filter((item) => Boolean(item.deferred));
 
   const briefItems = [...confirmed, ...unclear, ...notMentioned, ...assumed, ...deferred];
+  const resolvedGeneratedBrief =
+    generatedBrief ?? buildBrief(visibleAuditItems, { includeQuotes: includeQuotesWhenCopying });
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set());
   const [detailsOpen, setDetailsOpen] = useState(defaultDetailsOpen);
+  const [isEditingBrief, setIsEditingBrief] = useState(false);
+  const [briefDraft, setBriefDraft] = useState('');
+  const [draftBaseGenerated, setDraftBaseGenerated] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const shouldScrollDetailsRef = useRef(false);
+
+  useEffect(() => {
+    setIsEditingBrief(false);
+    setBriefDraft('');
+    setDraftBaseGenerated(null);
+  }, [rawText]);
 
   useEffect(() => {
     if (detailsOpen && shouldScrollDetailsRef.current) {
@@ -202,6 +235,51 @@ export function ScreenTwo({
       scrollIntoViewRespectingMotion(detailsRef.current);
     }
   }, [detailsOpen]);
+
+  const effectiveHasNewInfo = Boolean(
+    hasNewBriefInfo ||
+      (isEditingBrief &&
+        editedBrief === null &&
+        draftBaseGenerated !== null &&
+        resolvedGeneratedBrief !== draftBaseGenerated),
+  );
+
+  function handleStartEditBrief() {
+    setBriefDraft(editedBrief ?? resolvedGeneratedBrief);
+    setDraftBaseGenerated(resolvedGeneratedBrief);
+    setIsEditingBrief(true);
+  }
+
+  function handleSaveBriefEdits() {
+    onSaveEditedBrief?.(briefDraft);
+    setIsEditingBrief(false);
+    setDraftBaseGenerated(null);
+  }
+
+  function handleCancelBriefEdits() {
+    setIsEditingBrief(false);
+    setBriefDraft('');
+    setDraftBaseGenerated(null);
+  }
+
+  function handleResetToGenerated() {
+    onResetEditedBrief?.();
+    setIsEditingBrief(false);
+    setBriefDraft('');
+    setDraftBaseGenerated(null);
+  }
+
+  function handleReplaceWithUpdated() {
+    onReplaceWithUpdatedBrief?.();
+    setIsEditingBrief(false);
+    setBriefDraft('');
+    setDraftBaseGenerated(null);
+  }
+
+  function handleKeepEdits() {
+    onKeepBriefEdits?.();
+    setDraftBaseGenerated(resolvedGeneratedBrief);
+  }
 
   const allExpanded =
     briefItems.length > 0 && briefItems.every((item) => expandedRowIds.has(item.id));
@@ -339,17 +417,29 @@ export function ScreenTwo({
               <p className="panel-hint">Draft, not a contract.</p>
             </div>
             <div className="panel-actions">
+              {!isEditingBrief && editedBrief === null && (
+                <button
+                  className="btn btn-secondary"
+                  disabled={briefItems.length === 0}
+                  onClick={toggleAllRows}
+                  type="button"
+                >
+                  <ChevronsUpDownIcon />
+                  <span>{allExpanded ? 'Collapse all' : 'Expand all'}</span>
+                </button>
+              )}
               <button
                 className="btn btn-secondary"
-                disabled={briefItems.length === 0}
-                onClick={toggleAllRows}
+                disabled={isEditingBrief}
+                onClick={handleStartEditBrief}
                 type="button"
               >
-                <ChevronsUpDownIcon />
-                <span>{allExpanded ? 'Collapse all' : 'Expand all'}</span>
+                <EditIcon />
+                <span>Edit brief</span>
               </button>
               <button
                 className={`btn btn-secondary${briefCopied ? ' is-copied' : ''}`}
+                disabled={isEditingBrief}
                 onClick={onCopyBrief}
                 type="button"
               >
@@ -358,67 +448,148 @@ export function ScreenTwo({
               </button>
             </div>
           </div>
-          <div className="brief-copy-option">
-            <label className="checkbox-label" htmlFor="include-quotes-copy-toggle">
-              <input
-                id="include-quotes-copy-toggle"
-                type="checkbox"
-                checked={includeQuotesWhenCopying}
-                onChange={(event) => onToggleIncludeQuotesWhenCopying(event.target.checked)}
-              />
-              Include quotes when copying
-            </label>
-          </div>
           {copyError && <p className="error-text" role="alert">{copyError}</p>}
 
-          <AuditGroup
-            heading="Confirmed"
-            boldHeading
-            items={confirmed}
-            itemChanges={itemChanges}
-            expandedRowIds={expandedRowIds}
-            onRowToggle={handleRowToggle}
-            emptyText="No confirmed items yet."
-          />
-          <AuditGroup
-            heading="Unclear"
-            boldHeading
-            items={unclear}
-            itemChanges={itemChanges}
-            expandedRowIds={expandedRowIds}
-            onRowToggle={handleRowToggle}
-            emptyText="No unclear items."
-          />
-          <AuditGroup
-            heading="Not mentioned"
-            boldHeading
-            items={notMentioned}
-            itemChanges={itemChanges}
-            expandedRowIds={expandedRowIds}
-            onRowToggle={handleRowToggle}
-            emptyText="Nothing missing."
-          />
-          {assumed.length > 0 && (
-            <AuditGroup
-              heading="Assumed"
-              boldHeading={false}
-              items={assumed}
-              itemChanges={itemChanges}
-              expandedRowIds={expandedRowIds}
-              onRowToggle={handleRowToggle}
-              emptyText="No assumptions."
-            />
+          {effectiveHasNewInfo && (
+            <div className="brief-new-info-banner" role="status">
+              <p className="brief-new-info-text">The brief has new information</p>
+              <div className="brief-new-info-actions">
+                <button
+                  className="btn btn-primary btn-compact"
+                  onClick={handleReplaceWithUpdated}
+                  type="button"
+                >
+                  <RefreshIcon />
+                  <span>Replace with updated brief</span>
+                </button>
+                <button
+                  className="btn btn-secondary btn-compact"
+                  onClick={handleKeepEdits}
+                  type="button"
+                >
+                  <CheckIcon />
+                  <span>Keep my edits</span>
+                </button>
+              </div>
+            </div>
           )}
-          {deferred.length > 0 && (
-            <AuditGroup
-              heading="Deferred"
-              boldHeading={false}
-              items={deferred}
-              itemChanges={itemChanges}
-              expandedRowIds={expandedRowIds}
-              onRowToggle={handleRowToggle}
-              emptyText="Nothing deferred."
-            />
+
+          {isEditingBrief ? (
+            <div className="brief-editor">
+              <label className="sr-only" htmlFor="edit-brief-textarea">
+                Edit project brief
+              </label>
+              <textarea
+                id="edit-brief-textarea"
+                className="text-input brief-edit-textarea"
+                onChange={(event) => setBriefDraft(event.target.value)}
+                rows={14}
+                value={briefDraft}
+              />
+              <div className="brief-edit-actions">
+                <button
+                  className="btn btn-primary"
+                  disabled={!briefDraft.trim()}
+                  onClick={handleSaveBriefEdits}
+                  type="button"
+                >
+                  <CheckIcon />
+                  <span>Save edits</span>
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleCancelBriefEdits}
+                  type="button"
+                >
+                  <XIcon />
+                  <span>Cancel</span>
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleResetToGenerated}
+                  type="button"
+                >
+                  <UndoIcon />
+                  <span>Reset to generated</span>
+                </button>
+              </div>
+              <p className="quiet-text brief-account-note">
+                Text edits are not saved to your account.
+              </p>
+            </div>
+          ) : editedBrief !== null ? (
+            <div className="edited-brief-view">
+              <pre className="edited-brief-text">{editedBrief}</pre>
+              <p className="quiet-text brief-account-note">
+                Text edits are not saved to your account.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="brief-copy-option">
+                <label className="checkbox-label" htmlFor="include-quotes-copy-toggle">
+                  <input
+                    id="include-quotes-copy-toggle"
+                    type="checkbox"
+                    checked={includeQuotesWhenCopying}
+                    onChange={(event) => onToggleIncludeQuotesWhenCopying(event.target.checked)}
+                  />
+                  Include quotes when copying
+                </label>
+              </div>
+
+              <AuditGroup
+                heading="Confirmed"
+                boldHeading
+                items={confirmed}
+                itemChanges={itemChanges}
+                expandedRowIds={expandedRowIds}
+                onRowToggle={handleRowToggle}
+                emptyText="No confirmed items yet."
+              />
+              <AuditGroup
+                heading="Unclear"
+                boldHeading
+                items={unclear}
+                itemChanges={itemChanges}
+                expandedRowIds={expandedRowIds}
+                onRowToggle={handleRowToggle}
+                emptyText="No unclear items."
+              />
+              <AuditGroup
+                heading="Not mentioned"
+                boldHeading
+                items={notMentioned}
+                itemChanges={itemChanges}
+                expandedRowIds={expandedRowIds}
+                onRowToggle={handleRowToggle}
+                emptyText="Nothing missing."
+              />
+              {assumed.length > 0 && (
+                <AuditGroup
+                  heading="Assumed"
+                  boldHeading={false}
+                  items={assumed}
+                  itemChanges={itemChanges}
+                  expandedRowIds={expandedRowIds}
+                  onRowToggle={handleRowToggle}
+                  onUndoItem={onUndoAssumption}
+                  showUndo
+                  emptyText="No assumptions."
+                />
+              )}
+              {deferred.length > 0 && (
+                <AuditGroup
+                  heading="Deferred"
+                  boldHeading={false}
+                  items={deferred}
+                  itemChanges={itemChanges}
+                  expandedRowIds={expandedRowIds}
+                  onRowToggle={handleRowToggle}
+                  emptyText="Nothing deferred."
+                />
+              )}
+            </>
           )}
         </section>
 
@@ -465,10 +636,15 @@ export function ScreenTwo({
 
                 return (
                   <li className="question-item" key={question.id}>
-                    <h3 className="question-title">
-                      {index + 1}. {restore(question.text, tokenMap)}
-                      {isTimeline ? ' (required)' : ''}
-                    </h3>
+                    <div className="question-item-header">
+                      <h3 className="question-title">
+                        {index + 1}. {restore(question.text, tokenMap)}
+                        {isTimeline ? ' (required)' : ''}
+                      </h3>
+                      <span className={`question-tier-tag is-tier-${question.tier}`}>
+                        {QUESTION_TIER_LABELS[question.tier]}
+                      </span>
+                    </div>
                     <div className="option-list">
                       {question.options.map((option, optionIndex) => {
                         const letter = String.fromCharCode(97 + optionIndex);
@@ -715,6 +891,8 @@ function AuditGroup({
   itemChanges,
   expandedRowIds,
   onRowToggle,
+  onUndoItem,
+  showUndo = false,
   emptyText,
 }: {
   heading: string;
@@ -723,6 +901,8 @@ function AuditGroup({
   itemChanges: Record<string, ItemChangeTag>;
   expandedRowIds: Set<string>;
   onRowToggle: (itemId: string, isOpen: boolean) => void;
+  onUndoItem?: (item: AuditItem) => void;
+  showUndo?: boolean;
   emptyText: string;
 }) {
   return (
@@ -737,34 +917,47 @@ function AuditGroup({
             const display = getBriefRowDisplay(item);
             return (
               <li className="audit-item" key={item.id}>
-                <details
-                  className="brief-row-details"
-                  open={expandedRowIds.has(item.id)}
-                  onToggle={(event) => onRowToggle(item.id, event.currentTarget.open)}
-                >
-                  <summary className="brief-row-summary">
-                    <span className="brief-row-main">
-                      <span className="brief-row-title">{display.name}</span>
-                      {changeTag && <span className="change-tag">{changeTag}</span>}
-                    </span>
-                    <ChevronDownIcon className="brief-row-chevron" />
-                  </summary>
-                  <div className="brief-row-body">
-                    <p className="brief-detail-line">
-                      <span className="quiet-text">Category:</span> {display.category}
-                    </p>
-                    {display.value && (
+                <div className="audit-item-with-action">
+                  <details
+                    className="brief-row-details"
+                    open={expandedRowIds.has(item.id)}
+                    onToggle={(event) => onRowToggle(item.id, event.currentTarget.open)}
+                  >
+                    <summary className="brief-row-summary">
+                      <span className="brief-row-main">
+                        <span className="brief-row-title">{display.name}</span>
+                        {changeTag && <span className="change-tag">{changeTag}</span>}
+                      </span>
+                      <ChevronDownIcon className="brief-row-chevron" />
+                    </summary>
+                    <div className="brief-row-body">
                       <p className="brief-detail-line">
-                        <span className="quiet-text">Value:</span> {display.value}
+                        <span className="quiet-text">Category:</span> {display.category}
                       </p>
-                    )}
-                    {item.quote?.trim() ? (
-                      <blockquote className="item-quote">{item.quote.trim()}</blockquote>
-                    ) : (
-                      <p className="quiet-text">No direct quote in message.</p>
-                    )}
-                  </div>
-                </details>
+                      {display.value && (
+                        <p className="brief-detail-line">
+                          <span className="quiet-text">Value:</span> {display.value}
+                        </p>
+                      )}
+                      {item.quote?.trim() ? (
+                        <blockquote className="item-quote">{item.quote.trim()}</blockquote>
+                      ) : (
+                        <p className="quiet-text">No direct quote in message.</p>
+                      )}
+                    </div>
+                  </details>
+                  {showUndo && (
+                    <button
+                      aria-label={`Undo assumption: ${display.name}`}
+                      className="btn btn-secondary btn-compact audit-undo-btn"
+                      onClick={() => onUndoItem?.(item)}
+                      type="button"
+                    >
+                      <UndoIcon />
+                      <span>Undo</span>
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}
