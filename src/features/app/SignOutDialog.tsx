@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { CheckIcon, LogOutIcon, TrashIcon, XIcon } from './Icons';
 
 interface SignOutDialogProps {
   open: boolean;
@@ -85,14 +86,15 @@ export function SignOutDialog({
       ref={dialogRef}
     >
       <div className="panel-header-row">
-        <h2 id="signout-dialog-heading" className="panel-title">Sign out</h2>
+        <h2 id="signout-dialog-heading" className="panel-title">Log out</h2>
         <button
           className="btn btn-secondary"
           disabled={signingOut}
           onClick={onClose}
           type="button"
         >
-          Close
+          <XIcon />
+          <span>Close</span>
         </button>
       </div>
 
@@ -101,7 +103,7 @@ export function SignOutDialog({
           ? `Do you also want to remove saved hidden values (${savedMapCount} ${
               savedMapCount === 1 ? 'brief' : 'briefs'
             }) from this browser? If you remove them, reopening your saved briefs on this device will show placeholders instead of names and contact details.`
-          : 'Do you also want to remove any saved hidden values from this browser before signing out?'}
+          : 'Do you also want to remove any saved hidden values from this browser before logging out?'}
       </p>
 
       <div className="modal-actions">
@@ -112,7 +114,8 @@ export function SignOutDialog({
           onClick={() => onConfirm(false)}
           type="button"
         >
-          {signingOut ? 'Signing out…' : 'Keep values & sign out'}
+          {signingOut ? <LogOutIcon /> : <CheckIcon />}
+          <span>{signingOut ? 'Logging out…' : 'Keep values & log out'}</span>
         </button>
         <button
           className="btn btn-secondary btn-danger"
@@ -120,7 +123,8 @@ export function SignOutDialog({
           onClick={() => onConfirm(true)}
           type="button"
         >
-          Remove values &amp; sign out
+          <TrashIcon />
+          <span>Remove values &amp; log out</span>
         </button>
         <button
           className="btn btn-link"
@@ -128,7 +132,8 @@ export function SignOutDialog({
           onClick={onClose}
           type="button"
         >
-          Cancel
+          <XIcon />
+          <span>Cancel</span>
         </button>
       </div>
     </dialog>

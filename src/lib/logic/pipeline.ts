@@ -15,6 +15,30 @@ export interface PipelineResult {
 
 export type PipelineStage = 'reading' | 'checking-quotes' | 'building-questions';
 
+export type AnalysisStatus =
+  | 'idle'
+  | 'loading'
+  | 'cancelled'
+  | 'timed-out'
+  | 'rate-limited'
+  | 'failed';
+
+export const PIPELINE_STAGE_LABELS: Record<PipelineStage, string> = {
+  reading: 'Reading request',
+  'checking-quotes': 'Checking quotes',
+  'building-questions': 'Building questions',
+};
+
+export function classifyPipelineErrorStatus(
+  error: unknown,
+): Exclude<AnalysisStatus, 'idle' | 'loading' | 'cancelled'> {
+  if (error instanceof ExtractApiError) {
+    if (error.status === 429) return 'rate-limited';
+    if (error.code === 'TIMEOUT' || error.status === 408) return 'timed-out';
+  }
+  return 'failed';
+}
+
 export function isRetryableExtractError(error: unknown): boolean {
   if (isAbortError(error)) {
     return false;

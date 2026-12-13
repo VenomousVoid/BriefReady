@@ -2,20 +2,35 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBrief } from '../../context/BriefContext';
-import { ExtractApiError, isAbortError } from '../../lib/api';
+import { isAbortError } from '../../lib/api';
 import { buildBrief } from '../../lib/brief/buildBrief';
+import {
+  buildProjectDescription,
+  getAssumedItems,
+  getConfirmedDeadline,
+  getPendingQuestions,
+  hasConfirmedDeadline,
+  syncTodoTasks,
+} from '../../lib/brief/buildPlan';
 import { stashPendingAuthState } from '../../lib/briefs/authStash';
 import {
   buildBriefSavePayload,
+  deriveBriefTitle,
   extractTokensFromValue,
   findMissingTokens,
 } from '../../lib/briefs/briefPayload';
 import { saveUserBrief } from '../../lib/briefs/briefRepository';
 import { audit } from '../../lib/logic/audit';
+import { hasConfirmedDateOrDuration } from '../../lib/logic/deadline';
 import { findFlags } from '../../lib/logic/flags';
 import { findFieldTitle } from '../../lib/logic/itemClassification';
 import { mergeReplyItems, parseReply } from '../../lib/logic/parseReply';
-import { runPipeline, type PipelineStage } from '../../lib/logic/pipeline';
+import {
+  classifyPipelineErrorStatus,
+  runPipeline,
+  type AnalysisStatus,
+  type PipelineStage,
+} from '../../lib/logic/pipeline';
 import { buildQuestions } from '../../lib/logic/questions';
 import { readiness } from '../../lib/logic/readiness';
 import { diffScope, type ScopeDiffItem } from '../../lib/logic/scopeDiff';
@@ -28,10 +43,12 @@ import {
 } from '../../fixtures/cafe';
 import type { AuditItem, MaskResult, Question } from '../../types';
 import { buildClientMessage, computeItemChanges } from './clientMessage';
+import { DetailsPage } from './DetailsPage';
 import { ReplyDialog } from './ReplyDialog';
 import { ScreenOne } from './ScreenOne';
 import { ScreenTwo } from './ScreenTwo';
 import { SiteHeader } from './SiteHeader';
+import { TodoPage } from './TodoPage';
 
 const MAX_LENGTH = 5000;
 
@@ -81,6 +98,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setMissingTokenMap,
     existingTokensFloor,
     setExistingTokensFloor,
+    todoTasks,
+    setTodoTasks,
+    dismissedTodoSourceIds,
+    setDismissedTodoSourceIds,
+    requestedView,
+    clearRequestedView,
     restoredFromAuthStash,
     clearRestoredFromAuthStash,
     resetWorkspace,
@@ -92,8 +115,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   const [revealedTokens, setRevealedTokens] = useState<Set<string>>(() => new Set());
   const [selectedText, setSelectedText] = useState('');
+  const [activeView, setActiveView] = useState<'review' | 'details' | 'todo'>('review');
 
   const [requestLoading, setRequestLoading] = useState(false);
+  const [requestStatus, setRequestStatus] = useState<AnalysisStatus>('idle');
   const [progressStage, setProgressStage] = useState<PipelineStage>('reading');
   const [requestError, setRequestError] = useState('');
   const [requestRateLimited, setRequestRateLimited] = useState(false);
@@ -104,11 +129,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [selectedReplyText, setSelectedReplyText] = useState('');
   const [revealedReplyTokens, setRevealedReplyTokens] = useState<Set<string>>(() => new Set());
   const [replyLoading, setReplyLoading] = useState(false);
+  const [replyStatus, setReplyStatus] = useState<AnalysisStatus>('idle');
   const [replyError, setReplyError] = useState('');
   const [replyRateLimited, setReplyRateLimited] = useState(false);
 
-  const [briefCopyStatus, setBriefCopyStatus] = useState('');
-  const [questionsCopyStatus, setQuestionsCopyStatus] = useState('');
+  const [briefCopied, setBriefCopied] = useState(false);
+  const [questionsCopied, setQuestionsCopied] = useState(false);
   const [copyError, setCopyError] = useState('');
 
   const [savingBrief, setSavingBrief] = useState(false);
@@ -120,6 +146,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const requestRunIdRef = useRef(0);
   const replyAbortRef = useRef<AbortController | null>(null);
   const replyRunIdRef = useRef(0);
+  const briefCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const questionsCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isSampleMode = sampleMode || (rawText === sampleRequest && extractResponse === sampleResponse);
 
@@ -145,6 +173,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       draftAnswers,
       otherDrafts,
       manualNotes,
+      todoTasks,
     ]),
     [
       existingTokensFloor,
@@ -158,6 +187,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       draftAnswers,
       otherDrafts,
       manualNotes,
+      todoTasks,
     ],
   );
 
@@ -170,14 +200,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   const ready = useMemo(() => readiness(auditItems), [auditItems]);
   const flags = useMemo(() => findFlags(requestMask.maskedText), [requestMask.maskedText]);
+  const deadlineConfirmed = useMemo(
+    () => hasConfirmedDeadline(auditItems),
+    [auditItems],
+  );
   const pendingQuestions = useMemo(
-    () => questions.filter((question) => {
-      const item = auditItems.find((candidate) => candidate.field === question.fieldId);
-      return item &&
-        !item.deferred &&
-        (item.label === 'Missing' || item.label === 'Unclear' || item.label === 'Assumed') &&
-        !question.answer;
-    }),
+    () => getPendingQuestions(questions, auditItems),
     [questions, auditItems],
   );
   const visibleAuditItems = useMemo(
@@ -193,6 +221,36 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     () => buildBrief(visibleAuditItems, { includeQuotes: includeQuotesWhenCopying }),
     [visibleAuditItems, includeQuotesWhenCopying],
   );
+  const syncedTodoTasks = useMemo(
+    () => syncTodoTasks(todoTasks, visibleAuditItems, dismissedTodoSourceIds),
+    [todoTasks, visibleAuditItems, dismissedTodoSourceIds],
+  );
+  const projectDescription = useMemo(
+    () => buildProjectDescription(extractResponse?.projectType ?? 'generic', visibleAuditItems),
+    [extractResponse, visibleAuditItems],
+  );
+  const confirmedDeadline = useMemo(
+    () => getConfirmedDeadline(visibleAuditItems),
+    [visibleAuditItems],
+  );
+  const assumedSummaryItems = useMemo(
+    () => getAssumedItems(visibleAuditItems),
+    [visibleAuditItems],
+  );
+  const todoTitle = useMemo(() => {
+    if (!extractResponse) return 'Project TODO';
+    return restore(deriveBriefTitle(rawText, extractResponse, visibleAuditItems), tokenMap);
+  }, [rawText, extractResponse, visibleAuditItems, tokenMap]);
+
+  useEffect(() => {
+    if (!requestedView || !hasAnalysis) return;
+    if (requestedView === 'details' && pendingQuestions.length > 0) {
+      setActiveView('review');
+    } else {
+      setActiveView(requestedView);
+    }
+    clearRequestedView();
+  }, [requestedView, hasAnalysis, pendingQuestions.length, clearRequestedView]);
 
   useEffect(() => {
     return () => {
@@ -200,6 +258,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       requestAbortRef.current?.abort();
       replyRunIdRef.current += 1;
       replyAbortRef.current?.abort();
+      if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
+      if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
     };
   }, []);
 
@@ -236,8 +296,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setManualFallback(false);
     setMaskAmounts(false);
     setManualNotes('');
+    setRequestStatus('idle');
     setRequestError('');
     setRequestRateLimited(false);
+    setReplyStatus('idle');
     setReplyError('');
     setReplyRateLimited(false);
     setReplyText('');
@@ -249,8 +311,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setCustomValues([]);
     setRevealedTokens(new Set());
     setReplyOpen(false);
-    setBriefCopyStatus('');
-    setQuestionsCopyStatus('');
+    if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
+    if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
+    setBriefCopied(false);
+    setQuestionsCopied(false);
     setCopyError('');
     setActiveBriefId(null);
     setLoadedFromCloud(false);
@@ -258,6 +322,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setExistingTokensFloor([]);
     setSaveStatus('');
     setSaveError('');
+    setActiveView('review');
+    setDismissedTodoSourceIds([]);
+    setTodoTasks(null);
   }, [
     sampleData,
     restoredFromAuthStash,
@@ -285,15 +352,24 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setLoadedFromCloud,
     setMissingTokenMap,
     setExistingTokensFloor,
+    setDismissedTodoSourceIds,
+    setTodoTasks,
   ]);
 
-  function cancelRequest() {
+  function cancelRequest(userTriggered = false) {
     requestRunIdRef.current += 1;
     requestAbortRef.current?.abort();
     requestAbortRef.current = null;
     setRequestLoading(false);
-    setRequestError('');
-    setRequestRateLimited(false);
+    if (userTriggered) {
+      setRequestStatus('cancelled');
+      setRequestError('Analysis was cancelled. Your message is unchanged.');
+      setRequestRateLimited(false);
+    } else {
+      setRequestStatus('idle');
+      setRequestError('');
+      setRequestRateLimited(false);
+    }
   }
 
   function updateRequest(value: string) {
@@ -315,6 +391,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setExistingTokensFloor([]);
     setSaveStatus('');
     setSaveError('');
+    setActiveView('review');
+    setDismissedTodoSourceIds([]);
   }
 
   function hideSelectedText() {
@@ -331,6 +409,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   async function analyzeRequest() {
     if (!rawText.trim()) {
+      setRequestStatus('failed');
       setRequestError('Paste a request before analyzing it.');
       setRequestRateLimited(false);
       return;
@@ -347,6 +426,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setMaskedReplies([]);
     setIncludeQuotesWhenCopying(false);
     setRequestLoading(true);
+    setRequestStatus('loading');
     setProgressStage('reading');
     setRequestError('');
     setRequestRateLimited(false);
@@ -359,6 +439,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setExistingTokensFloor([]);
     setSaveStatus('');
     setSaveError('');
+    setActiveView('review');
+    setDismissedTodoSourceIds([]);
+    setTodoTasks(null);
 
     try {
       const result = await runPipeline(
@@ -378,11 +461,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       setQuestions(result.questions);
       setAgreedItems(result.auditItems);
       setScopeChanges([]);
+      setRequestStatus('idle');
     } catch (error) {
       if (controller.signal.aborted || isAbortError(error) || requestRunIdRef.current !== runId) {
         return;
       }
-      setRequestRateLimited(error instanceof ExtractApiError && error.status === 429);
+      const nextStatus = classifyPipelineErrorStatus(error);
+      setRequestStatus(nextStatus);
+      setRequestRateLimited(nextStatus === 'rate-limited');
       setRequestError(error instanceof Error ? error.message : 'Extraction failed.');
     } finally {
       if (requestRunIdRef.current === runId) {
@@ -414,20 +500,118 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setMaskedReplies([]);
     setIncludeQuotesWhenCopying(false);
     setManualFallback(true);
+    setRequestStatus('idle');
     setRequestError('');
     setRequestRateLimited(false);
     setMissingTokenMap(false);
     setExistingTokensFloor([]);
     setSaveStatus('');
     setSaveError('');
+    setActiveView('review');
+    setDismissedTodoSourceIds([]);
+    setTodoTasks(null);
   }
 
   function markAssumed(question: Question) {
-    if (!question.assumption) return;
+    if (!question.assumption || question.fieldId === 'timeline') return;
     setSaveStatus('');
     setAuditItems((current) => current.map((item) => item.field === question.fieldId
       ? { ...item, label: 'Assumed', value: question.assumption, source: 'user' }
       : item));
+  }
+
+  function confirmQuestion(question: Question, confirmedValue: string) {
+    const cleanValue = confirmedValue.trim();
+    if (!cleanValue || cleanValue.toLowerCase().includes('not sure')) return;
+    if (question.fieldId === 'timeline' && !hasConfirmedDateOrDuration(cleanValue)) {
+      return;
+    }
+
+    setSaveStatus('');
+    const existingItem = auditItems.find((item) => item.field === question.fieldId);
+    const updatedItem: AuditItem = existingItem
+      ? {
+          ...existingItem,
+          label: 'Confirmed',
+          value: cleanValue,
+          quote: undefined,
+          source: 'user',
+          deferred: false,
+        }
+      : {
+          id: question.id,
+          field: question.fieldId,
+          title: findFieldTitle(question.fieldId) ?? question.text,
+          label: 'Confirmed',
+          value: cleanValue,
+          source: 'user',
+        };
+
+    const nextItems = existingItem
+      ? auditItems.map((item) => (item.field === question.fieldId ? updatedItem : item))
+      : [...auditItems, updatedItem];
+
+    setAuditItems(nextItems);
+    setQuestions((current) => current.map((candidate) => (
+      candidate.id === question.id
+        ? { ...candidate, answer: cleanValue }
+        : candidate
+    )));
+    setItemChanges((current) => ({
+      ...current,
+      [updatedItem.id]: existingItem?.label === 'Confirmed' ? 'Updated' : 'Answered',
+    }));
+    setDismissedTodoSourceIds((current) => current.filter((id) => id !== updatedItem.id));
+  }
+
+  function toggleTodoTask(taskId: string) {
+    setSaveStatus('');
+    setTodoTasks(
+      syncedTodoTasks.map((task) => (task.id === taskId ? { ...task, done: !task.done } : task)),
+    );
+  }
+
+  function editTodoTask(taskId: string, nextText: string) {
+    setSaveStatus('');
+    setTodoTasks(
+      syncedTodoTasks.map((task) => (task.id === taskId ? { ...task, text: nextText } : task)),
+    );
+  }
+
+  function addTodoTask(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setSaveStatus('');
+    setTodoTasks([
+      ...syncedTodoTasks,
+      {
+        id: `custom-${Date.now()}-${syncedTodoTasks.length + 1}`,
+        text: trimmed,
+        done: false,
+      },
+    ]);
+  }
+
+  function removeTodoTask(taskId: string) {
+    setSaveStatus('');
+    const removed = syncedTodoTasks.find((task) => task.id === taskId);
+    if (removed?.sourceItemId) {
+      const sourceId = removed.sourceItemId;
+      setDismissedTodoSourceIds((current) =>
+        current.includes(sourceId) ? current : [...current, sourceId],
+      );
+    }
+    setTodoTasks(syncedTodoTasks.filter((task) => task.id !== taskId));
+  }
+
+  function moveTodoTask(index: number, direction: -1 | 1) {
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= syncedTodoTasks.length) return;
+    setSaveStatus('');
+    const next = [...syncedTodoTasks];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    setTodoTasks(next);
   }
 
   function updateDraftAnswer(questionId: string, value: string) {
@@ -442,17 +626,30 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   }
 
   function openReplyPopup() {
+    setReplyStatus('idle');
     setReplyError('');
     setReplyRateLimited(false);
     setRevealedReplyTokens(new Set());
     setReplyOpen(true);
   }
 
-  function closeReplyPopup() {
+  function cancelReplyAnalysis() {
     replyRunIdRef.current += 1;
     replyAbortRef.current?.abort();
     replyAbortRef.current = null;
     setReplyLoading(false);
+    setReplyStatus('cancelled');
+    setReplyRateLimited(false);
+    setReplyError('Reply analysis was cancelled. Your reply text is still here.');
+  }
+
+  function closeReplyPopup(force = false) {
+    if (replyLoading && !force) return;
+    replyRunIdRef.current += 1;
+    replyAbortRef.current?.abort();
+    replyAbortRef.current = null;
+    setReplyLoading(false);
+    setReplyStatus('idle');
     setReplyOpen(false);
   }
 
@@ -487,6 +684,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   async function submitReply(answersOnly = false) {
     if (!replyMask.maskedText.trim()) {
+      setReplyStatus('failed');
       setReplyError('Paste a client reply before submitting.');
       setReplyRateLimited(false);
       return;
@@ -499,6 +697,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
     const approved: MaskResult = { ...replyMask, maskedText: replyMask.maskedText };
     setReplyLoading(true);
+    setReplyStatus('loading');
     setProgressStage('reading');
     setReplyError('');
     setReplyRateLimited(false);
@@ -522,6 +721,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           parsed.answeredQuestions.find((answer) => answer.id === question.id) ?? question
         ));
         setScopeChanges(buildAnsweredScopeDiffs(parsed.answeredQuestions, [], parsed.updatedItems));
+        setReplyStatus('idle');
         setReplyOpen(false);
         setReplyText('');
         setReplyCustomValues([]);
@@ -574,6 +774,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       ));
       const baseDiff = diffScope(agreedItems, result.extractResponse, approved.maskedText);
       setScopeChanges(buildAnsweredScopeDiffs(parsed.answeredQuestions, baseDiff, merged.updatedItems));
+      setReplyStatus('idle');
       setReplyOpen(false);
       setReplyText('');
       setReplyCustomValues([]);
@@ -583,7 +784,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       if (controller.signal.aborted || isAbortError(error) || replyRunIdRef.current !== runId) {
         return;
       }
-      setReplyRateLimited(error instanceof ExtractApiError && error.status === 429);
+      const nextStatus = classifyPipelineErrorStatus(error);
+      setReplyStatus(nextStatus);
+      setReplyRateLimited(nextStatus === 'rate-limited');
       setReplyError(error instanceof Error ? error.message : 'Reply extraction failed.');
     } finally {
       if (replyRunIdRef.current === runId) {
@@ -615,6 +818,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         maskAmounts,
         customValues,
         tokenMap,
+        todoTasks,
+        dismissedTodoSourceIds,
       });
       const wasExisting = Boolean(activeBriefId);
       const saved = await saveUserBrief(user.id, payload, nextTokenMap, activeBriefId);
@@ -638,12 +843,16 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   async function copyBrief() {
     try {
       await navigator.clipboard.writeText(generatedBrief);
-      setBriefCopyStatus('Brief copied.');
-      setQuestionsCopyStatus('');
+      if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
+      setBriefCopied(true);
       setCopyError('');
+      briefCopyTimerRef.current = setTimeout(() => {
+        setBriefCopied(false);
+        briefCopyTimerRef.current = null;
+      }, 2000);
     } catch {
       setCopyError('Could not access the clipboard in this browser.');
-      setBriefCopyStatus('');
+      setBriefCopied(false);
     }
   }
 
@@ -651,18 +860,22 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     const message = buildClientMessage(pendingQuestions, tokenMap);
     try {
       await navigator.clipboard.writeText(message);
-      setQuestionsCopyStatus('Questions copied.');
-      setBriefCopyStatus('');
+      if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
+      setQuestionsCopied(true);
       setCopyError('');
+      questionsCopyTimerRef.current = setTimeout(() => {
+        setQuestionsCopied(false);
+        questionsCopyTimerRef.current = null;
+      }, 2000);
     } catch {
       setCopyError('Could not access the clipboard in this browser.');
-      setQuestionsCopyStatus('');
+      setQuestionsCopied(false);
     }
   }
 
   function startOver() {
     cancelRequest();
-    closeReplyPopup();
+    closeReplyPopup(true);
     resetWorkspace();
     setRevealedTokens(new Set());
     setSelectedText('');
@@ -670,13 +883,18 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setReplyCustomValues([]);
     setSelectedReplyText('');
     setRevealedReplyTokens(new Set());
+    setReplyStatus('idle');
     setReplyError('');
     setReplyRateLimited(false);
-    setBriefCopyStatus('');
-    setQuestionsCopyStatus('');
+    if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
+    if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
+    setBriefCopied(false);
+    setQuestionsCopied(false);
     setCopyError('');
     setSaveStatus('');
     setSaveError('');
+    setActiveView('review');
+    setDismissedTodoSourceIds([]);
     if (sampleData) {
       navigate('/');
     }
@@ -684,9 +902,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   return (
     <div className="app-shell">
-      <SiteHeader onStartOver={startOver} showStartOver={hasAnalysis} />
+      <div
+        aria-hidden={requestLoading || replyOpen ? true : undefined}
+        className={requestLoading || replyOpen ? 'is-screen-blurred' : undefined}
+      >
+        <SiteHeader />
+      </div>
 
-      <main className="main-content">
+      <main className={`main-content${replyOpen ? ' is-screen-blurred' : ''}`}>
         {!hasAnalysis ? (
           <ScreenOne
             rawText={rawText}
@@ -697,10 +920,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             customValues={customValues}
             selectedText={selectedText}
             loading={requestLoading}
+            requestStatus={requestStatus}
             progressStage={progressStage}
             error={requestError}
             rateLimited={requestRateLimited}
             manualNotes={manualNotes}
+            authConfigured={authConfigured}
+            isSignedIn={Boolean(user)}
             onChangeRawText={updateRequest}
             onSelectText={setSelectedText}
             onToggleMaskAmounts={(checked) => {
@@ -711,9 +937,37 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onToggleRevealToken={(token) => setRevealedTokens((current) => toggleSet(current, token))}
             onRemoveCustomValue={removeCustomValue}
             onAnalyze={analyzeRequest}
-            onCancel={cancelRequest}
+            onCancel={() => cancelRequest(true)}
             onChangeManualNotes={setManualNotes}
             onContinueManually={continueManually}
+          />
+        ) : activeView === 'details' && pendingQuestions.length === 0 ? (
+          <DetailsPage
+            rawText={rawText}
+            visibleAuditItems={visibleAuditItems}
+            tokenMap={tokenMap}
+            readinessResult={ready}
+            flags={flags}
+            extractResponse={extractResponse}
+            scopeChanges={scopeChanges}
+            onBackToAnalysis={() => setActiveView('review')}
+            onViewTodo={() => setActiveView('todo')}
+          />
+        ) : activeView === 'todo' ? (
+          <TodoPage
+            title={todoTitle}
+            description={projectDescription}
+            deadline={confirmedDeadline}
+            tasks={syncedTodoTasks}
+            assumedItems={assumedSummaryItems}
+            pendingCount={pendingQuestions.length}
+            deadlineConfirmed={deadlineConfirmed}
+            onBackToAnalysis={() => setActiveView('review')}
+            onToggleTask={toggleTodoTask}
+            onEditTask={editTodoTask}
+            onAddTask={addTodoTask}
+            onRemoveTask={removeTodoTask}
+            onMoveTask={moveTodoTask}
           />
         ) : (
           <ScreenTwo
@@ -731,8 +985,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             flags={flags}
             extractResponse={extractResponse}
             scopeChanges={scopeChanges}
-            briefCopyStatus={briefCopyStatus}
-            questionsCopyStatus={questionsCopyStatus}
+            briefCopied={briefCopied}
+            questionsCopied={questionsCopied}
             copyError={copyError}
             replyButtonRef={replyButtonRef}
             authConfigured={authConfigured}
@@ -742,13 +996,18 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             saveStatus={saveStatus}
             saveError={saveError}
             missingTokenMap={missingTokenMap}
+            deadlineConfirmed={deadlineConfirmed}
+            onStartOver={startOver}
             onToggleIncludeQuotesWhenCopying={setIncludeQuotesWhenCopying}
             onCopyBrief={copyBrief}
             onCopyQuestions={copyQuestions}
             onSelectDraftAnswer={updateDraftAnswer}
             onChangeOtherDraft={setOtherDraft}
+            onConfirmQuestion={confirmQuestion}
             onUseAssumption={markAssumed}
             onOpenReply={openReplyPopup}
+            onViewDetails={() => setActiveView('details')}
+            onViewTodo={() => setActiveView('todo')}
             onSignInToSave={handleSignInToSave}
             onSaveBrief={() => {
               void handleSaveBrief();
@@ -765,12 +1024,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         revealedReplyTokens={revealedReplyTokens}
         selectedReplyText={selectedReplyText}
         loading={replyLoading}
+        replyStatus={replyStatus}
         progressStage={progressStage}
         error={replyError}
         rateLimited={replyRateLimited}
         returnFocusTo={replyButtonRef}
         onChangeReplyText={(value) => {
           setReplyText(value);
+          setReplyStatus('idle');
           setReplyError('');
           setReplyRateLimited(false);
           setRevealedReplyTokens(new Set());
@@ -781,7 +1042,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           setRevealedReplyTokens((current) => toggleSet(current, token))
         }
         onSubmit={submitReply}
-        onClose={closeReplyPopup}
+        onCancelAnalysis={cancelReplyAnalysis}
+        onClose={() => closeReplyPopup()}
       />
     </div>
   );

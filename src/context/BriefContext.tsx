@@ -23,6 +23,8 @@ import {
   type SavedBriefRecord,
 } from '../lib/briefs/briefPayload';
 import { serializeTokenMap } from '../lib/briefs/tokenMapStorage';
+import { hasConfirmedDeadline, type TodoTask } from '../lib/brief/buildPlan';
+import { buildQuestions } from '../lib/logic/questions';
 import type { ScopeDiffItem } from '../lib/logic/scopeDiff';
 import type {
   AuditItem,
@@ -78,10 +80,20 @@ interface BriefContextValue {
   setMissingTokenMap: Dispatch<SetStateAction<boolean>>;
   existingTokensFloor: string[];
   setExistingTokensFloor: Dispatch<SetStateAction<string[]>>;
+  todoTasks: TodoTask[] | null;
+  setTodoTasks: Dispatch<SetStateAction<TodoTask[] | null>>;
+  dismissedTodoSourceIds: string[];
+  setDismissedTodoSourceIds: Dispatch<SetStateAction<string[]>>;
+  requestedView: 'review' | 'details' | 'todo' | null;
+  clearRequestedView: () => void;
   restoredFromAuthStash: boolean;
   clearRestoredFromAuthStash: () => void;
   resetWorkspace: () => void;
-  loadSavedBrief: (brief: SavedBriefRecord, localTokenMap: Record<string, string> | null) => void;
+  loadSavedBrief: (
+    brief: SavedBriefRecord,
+    localTokenMap: Record<string, string> | null,
+    targetView?: 'review' | 'details' | 'todo',
+  ) => void;
   buildAuthStashSnapshot: (returnPath: string) => Omit<PendingAuthState, 'version' | 'createdAt'>;
 }
 
@@ -167,10 +179,18 @@ export function BriefProvider({ children }: { children: ReactNode }) {
           initialStash.draftAnswers,
           initialStash.otherDrafts,
           initialStash.manualNotes,
+          initialStash.todoTasks,
         ])
       : [],
   );
   const [restoredFromAuthStash, setRestoredFromAuthStash] = useState(() => Boolean(initialStash));
+  const [todoTasks, setTodoTasks] = useState<TodoTask[] | null>(
+    () => (Array.isArray(initialStash?.todoTasks) ? initialStash.todoTasks : null),
+  );
+  const [dismissedTodoSourceIds, setDismissedTodoSourceIds] = useState<string[]>(
+    () => (Array.isArray(initialStash?.dismissedTodoSourceIds) ? initialStash.dismissedTodoSourceIds : []),
+  );
+  const [requestedView, setRequestedView] = useState<'review' | 'details' | 'todo' | null>(null);
 
   // Clear the sessionStorage stash once restored on mount so it never lingers.
   useEffect(() => {
@@ -211,6 +231,9 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setLoadedFromCloud(false);
     setMissingTokenMap(false);
     setExistingTokensFloor([]);
+    setTodoTasks(null);
+    setDismissedTodoSourceIds([]);
+    setRequestedView(null);
     setRestoredFromAuthStash(false);
   }, []);
 
@@ -229,14 +252,25 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setExtractResponse(null);
     setAuditItems([]);
     setQuestions([]);
+    setTodoTasks(null);
+    setDismissedTodoSourceIds([]);
+    setRequestedView(null);
   }, []);
 
   const clearRestoredFromAuthStash = useCallback(() => {
     setRestoredFromAuthStash(false);
   }, []);
 
+  const clearRequestedView = useCallback(() => {
+    setRequestedView(null);
+  }, []);
+
   const loadSavedBrief = useCallback(
-    (brief: SavedBriefRecord, localTokenMap: Record<string, string> | null) => {
+    (
+      brief: SavedBriefRecord,
+      localTokenMap: Record<string, string> | null,
+      targetView: 'review' | 'details' | 'todo' = 'review',
+    ) => {
       const tokenMap = localTokenMap ? serializeTokenMap(localTokenMap) : {};
       const missingTokens = findMissingTokens(brief, tokenMap);
       const allTokens = extractTokensFromValue(brief);
@@ -244,11 +278,34 @@ export function BriefProvider({ children }: { children: ReactNode }) {
         .filter(([token]) => token.startsWith('[[CUSTOM_'))
         .map(([, value]) => value);
 
+      const loadedAuditItems = brief.audit_items ?? [];
+      let loadedQuestions = brief.questions ?? [];
+      if (
+        !hasConfirmedDeadline(loadedAuditItems) &&
+        !loadedQuestions.some((q) => q.fieldId === 'timeline')
+      ) {
+        const timelineQuestion = buildQuestions(loadedAuditItems).find(
+          (q) => q.fieldId === 'timeline',
+        );
+        if (timelineQuestion) {
+          loadedQuestions = [timelineQuestion, ...loadedQuestions];
+        }
+      }
+
+      const loadedTodoTasks: TodoTask[] | null = Array.isArray(brief.todo_tasks)
+        ? brief.todo_tasks.map((task) => ({
+            id: task.id,
+            ...(task.sourceItemId ? { sourceItemId: task.sourceItemId } : {}),
+            text: restore(task.text, tokenMap),
+            done: Boolean(task.done),
+          }))
+        : null;
+
       setRawTextState(restore(brief.masked_request, tokenMap));
       setMaskResult(null);
       setExtractResponse(brief.extract_response);
-      setAuditItems(brief.audit_items);
-      setQuestions(brief.questions);
+      setAuditItems(loadedAuditItems);
+      setQuestions(loadedQuestions);
       setAgreedItems(brief.agreed_items);
       setScopeChanges(brief.scope_changes);
       setItemChanges(brief.item_changes);
@@ -266,6 +323,11 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setLoadedFromCloud(true);
       setMissingTokenMap(missingTokens.length > 0);
       setExistingTokensFloor(allTokens);
+      setTodoTasks(loadedTodoTasks);
+      setDismissedTodoSourceIds(
+        Array.isArray(brief.dismissed_todo_source_ids) ? brief.dismissed_todo_source_ids : [],
+      );
+      setRequestedView(targetView);
       setRestoredFromAuthStash(false);
     },
     [],
@@ -293,6 +355,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       includeQuotesWhenCopying,
       activeBriefId,
       missingTokenMap,
+      todoTasks,
+      dismissedTodoSourceIds,
     }),
     [
       rawText,
@@ -314,6 +378,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       includeQuotesWhenCopying,
       activeBriefId,
       missingTokenMap,
+      todoTasks,
+      dismissedTodoSourceIds,
     ],
   );
 
@@ -364,6 +430,12 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setMissingTokenMap,
       existingTokensFloor,
       setExistingTokensFloor,
+      todoTasks,
+      setTodoTasks,
+      dismissedTodoSourceIds,
+      setDismissedTodoSourceIds,
+      requestedView,
+      clearRequestedView,
       restoredFromAuthStash,
       clearRestoredFromAuthStash,
       resetWorkspace,
@@ -394,6 +466,10 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       loadedFromCloud,
       missingTokenMap,
       existingTokensFloor,
+      todoTasks,
+      dismissedTodoSourceIds,
+      requestedView,
+      clearRequestedView,
       restoredFromAuthStash,
       clearRestoredFromAuthStash,
       resetWorkspace,

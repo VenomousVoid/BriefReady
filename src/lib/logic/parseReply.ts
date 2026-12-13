@@ -1,4 +1,5 @@
 import type { AuditItem, ExtractResponse, Label, Question } from '../../types';
+import { hasConfirmedDateOrDuration } from './deadline';
 import {
   findFieldTitle,
   isContactDetailItem,
@@ -75,6 +76,9 @@ export function parseReply(
     }
 
     if (!answer || !quote) continue;
+    if (question.fieldId === 'timeline' && !hasConfirmedDateOrDuration(answer)) {
+      continue;
+    }
     answeredQuestions.push({ ...question, answer });
     const itemIndex = updatedItems.findIndex((item) => item.field === question.fieldId);
     if (itemIndex !== -1) {
@@ -125,7 +129,13 @@ export function mergeReplyItems(
     const deferred = isDeferredItem(item, replyMaskedText);
     const hasQuote = item.quote.trim().length > 0;
     const isVague = matchVague(`${item.text} ${item.quote}`) !== undefined;
-    const nextLabel: Label = deferred || !hasQuote || item.unclear || isVague ? 'Unclear' : 'Confirmed';
+    const missingTimelinePrecision =
+      item.field === 'timeline' &&
+      !hasConfirmedDateOrDuration(`${item.text} ${item.quote}`);
+    const nextLabel: Label =
+      deferred || !hasQuote || item.unclear || isVague || missingTimelinePrecision
+        ? 'Unclear'
+        : 'Confirmed';
 
     const existingIndex = item.field !== 'other'
       ? updatedItems.findIndex((candidate) => candidate.field === item.field)

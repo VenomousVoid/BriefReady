@@ -1,4 +1,5 @@
 import type { ItemChangeTag } from '../../features/app/clientMessage';
+import type { TodoTask } from '../brief/buildPlan';
 import type { ScopeDiffItem } from '../logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
 import { serializeTokenMap } from './tokenMapStorage';
@@ -29,6 +30,8 @@ export interface PendingAuthState {
   includeQuotesWhenCopying: boolean;
   activeBriefId: string | null;
   missingTokenMap: boolean;
+  todoTasks?: TodoTask[] | null;
+  dismissedTodoSourceIds?: string[];
 }
 
 function getSessionStorage(): Storage | null {

@@ -1,8 +1,15 @@
-import { useRef, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBrief } from '../../context/BriefContext';
 import { stashPendingAuthState } from '../../lib/briefs/authStash';
+import { DashboardIcon, LogInIcon, LogOutIcon, XIcon } from './Icons';
 import { SignOutDialog } from './SignOutDialog';
 
 function getInitials(name: string): string {
@@ -12,13 +19,7 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function SiteHeader({
-  showStartOver = false,
-  onStartOver,
-}: {
-  showStartOver?: boolean;
-  onStartOver?: () => void;
-}) {
+export function SiteHeader({ defaultMenuOpen = false }: { defaultMenuOpen?: boolean }) {
   const {
     isConfigured,
     user,
@@ -35,18 +36,112 @@ export function SiteHeader({
   } = useAuth();
   const { buildAuthStashSnapshot } = useBrief();
   const location = useLocation();
-  const signOutButtonRef = useRef<HTMLButtonElement>(null);
-  const [avatarFailedForUrl, setAvatarFailedForUrl] = useState<string | null>(null);
 
+  const avatarButtonRef = useRef<HTMLButtonElement>(null);
+  const logOutMenuItemRef = useRef<HTMLButtonElement>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [avatarFailedForUrl, setAvatarFailedForUrl] = useState<string | null>(null);
+  const [clickOpen, setClickOpen] = useState(defaultMenuOpen);
+  const [hoverOpen, setHoverOpen] = useState(false);
+
+  const menuOpen = clickOpen || hoverOpen;
   const onDashboard = location.pathname === '/dashboard';
   const showAvatar = Boolean(user?.avatarUrl && avatarFailedForUrl !== user.avatarUrl);
 
-  function handleSignIn() {
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(event.target as Node)) {
+        setClickOpen(false);
+        setHoverOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [menuOpen]);
+
+  function handleLogIn() {
     void signInWithGoogle(() => {
       if (location.pathname !== '/dashboard') {
         stashPendingAuthState(buildAuthStashSnapshot(location.pathname));
       }
     });
+  }
+
+  function handleMouseEnter() {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setHoverOpen(true);
+  }
+
+  function handleMouseLeave() {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = setTimeout(() => {
+      setHoverOpen(false);
+    }, 150);
+  }
+
+  function handleWrapBlur(event: FocusEvent<HTMLDivElement>) {
+    const nextFocused = event.relatedTarget as Node | null;
+    if (!nextFocused || !event.currentTarget.contains(nextFocused)) {
+      setClickOpen(false);
+      setHoverOpen(false);
+    }
+  }
+
+  function handleWrapKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape' && menuOpen) {
+      event.preventDefault();
+      setClickOpen(false);
+      setHoverOpen(false);
+      avatarButtonRef.current?.focus();
+    }
+  }
+
+  function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setClickOpen(true);
+      requestAnimationFrame(() => {
+        logOutMenuItemRef.current?.focus();
+      });
+    }
+  }
+
+  function renderAvatar(sizeClass: string) {
+    if (!user) return null;
+    if (showAvatar) {
+      return (
+        <img
+          alt={`${user.name} avatar`}
+          className={`user-avatar ${sizeClass}`}
+          onError={() => setAvatarFailedForUrl(user.avatarUrl)}
+          referrerPolicy="no-referrer"
+          src={user.avatarUrl!}
+        />
+      );
+    }
+    return (
+      <span aria-hidden="true" className={`user-avatar-fallback ${sizeClass}`}>
+        {getInitials(user.name)}
+      </span>
+    );
   }
 
   return (
@@ -57,62 +152,82 @@ export function SiteHeader({
         </Link>
 
         <div className="header-actions">
-          {isConfigured && user && (
-            <nav aria-label="Account navigation" className="header-nav">
-              <Link
-                aria-current={onDashboard ? 'page' : undefined}
-                className={`header-nav-link${onDashboard ? ' is-active' : ''}`}
-                to="/dashboard"
-              >
-                Dashboard
-              </Link>
-            </nav>
-          )}
-
-          {showStartOver && onStartOver && (
-            <button className="btn btn-secondary" onClick={onStartOver} type="button">
-              Start over
-            </button>
-          )}
-
           {isConfigured && !user && (
             <button
-              className="btn btn-secondary"
+              className="btn btn-secondary nav-btn"
               disabled={authBusy}
-              onClick={handleSignIn}
+              onClick={handleLogIn}
               type="button"
             >
-              {authBusy ? 'Signing in…' : 'Sign in'}
+              <LogInIcon />
+              <span>{authBusy ? 'Logging in…' : 'Log in'}</span>
             </button>
           )}
 
           {isConfigured && user && (
-            <div className="user-account-bar">
-              <div className="user-identity">
-                {showAvatar ? (
-                  <img
-                    alt={`${user.name} avatar`}
-                    className="user-avatar"
-                    onError={() => setAvatarFailedForUrl(user.avatarUrl)}
-                    referrerPolicy="no-referrer"
-                    src={user.avatarUrl!}
-                  />
-                ) : (
-                  <span aria-hidden="true" className="user-avatar-fallback">
-                    {getInitials(user.name)}
-                  </span>
-                )}
-                <span className="user-name">{user.name}</span>
-              </div>
-              <button
-                className="btn btn-secondary"
-                onClick={openSignOutPrompt}
-                ref={signOutButtonRef}
-                type="button"
+            <>
+              <nav aria-label="Account navigation" className="header-nav">
+                <Link
+                  aria-current={onDashboard ? 'page' : undefined}
+                  className={`header-nav-link${onDashboard ? ' is-active' : ''}`}
+                  to="/dashboard"
+                >
+                  <DashboardIcon />
+                  <span>Dashboard</span>
+                </Link>
+              </nav>
+
+              <div
+                className="avatar-menu-wrap"
+                onBlur={handleWrapBlur}
+                onKeyDown={handleWrapKeyDown}
+                onMouseEnter={handleMouseEnter}
+                onMouseLeave={handleMouseLeave}
+                ref={menuWrapRef}
               >
-                Sign out
-              </button>
-            </div>
+                <button
+                  aria-controls="account-avatar-menu"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-label={`${user.name} account menu`}
+                  className={`avatar-trigger${menuOpen ? ' is-open' : ''}`}
+                  onClick={() => setClickOpen((current) => !current)}
+                  onKeyDown={handleTriggerKeyDown}
+                  ref={avatarButtonRef}
+                  type="button"
+                >
+                  {renderAvatar('')}
+                </button>
+
+                {menuOpen && (
+                  <div
+                    aria-label="Account menu"
+                    className="avatar-menu"
+                    id="account-avatar-menu"
+                    role="menu"
+                  >
+                    <div className="avatar-menu-profile">
+                      {renderAvatar('avatar-menu-pic')}
+                      <span className="avatar-menu-name">{user.name}</span>
+                    </div>
+                    <button
+                      className="btn btn-secondary avatar-menu-logout"
+                      onClick={() => {
+                        setClickOpen(false);
+                        setHoverOpen(false);
+                        openSignOutPrompt();
+                      }}
+                      ref={logOutMenuItemRef}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <LogOutIcon />
+                      <span>Log out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
       </header>
@@ -122,7 +237,8 @@ export function SiteHeader({
           <div className="error-box auth-error-banner" role="alert">
             <span>{authError}</span>
             <button className="btn btn-link" onClick={clearAuthError} type="button">
-              Dismiss
+              <XIcon />
+              <span>Dismiss</span>
             </button>
           </div>
         </div>
@@ -134,7 +250,7 @@ export function SiteHeader({
           void confirmSignOut(removeSavedValues);
         }}
         open={signOutOpen}
-        returnFocusTo={signOutButtonRef}
+        returnFocusTo={avatarButtonRef}
         savedMapCount={savedMapCount}
         signingOut={signingOut}
       />

@@ -19,6 +19,8 @@ create table if not exists public.briefs (
   manual_notes text not null default '',
   manual_fallback boolean not null default false,
   mask_amounts boolean not null default false,
+  todo_tasks jsonb default null,
+  dismissed_todo_source_ids jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

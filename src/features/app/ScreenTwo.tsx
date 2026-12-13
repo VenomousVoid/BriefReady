@@ -1,4 +1,5 @@
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { hasConfirmedDateOrDuration } from '../../lib/logic/deadline';
 import type { Flag } from '../../lib/logic/flags';
 import {
   findFieldTitle,
@@ -12,6 +13,20 @@ import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
 import { restore } from '../dhruv/privacyAdapter';
 import type { ItemChangeTag } from './clientMessage';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  CheckSquareIcon,
+  ChevronDownIcon,
+  ChevronsUpDownIcon,
+  ChevronUpIcon,
+  CircleIcon,
+  CopyIcon,
+  LogInIcon,
+  ReplyIcon,
+  SaveIcon,
+} from './Icons';
 
 interface ScreenTwoProps {
   rawText: string;
@@ -28,8 +43,8 @@ interface ScreenTwoProps {
   flags: Flag[];
   extractResponse: ExtractResponse | null;
   scopeChanges: ScopeDiffItem[];
-  briefCopyStatus: string;
-  questionsCopyStatus: string;
+  briefCopied: boolean;
+  questionsCopied: boolean;
   copyError: string;
   replyButtonRef: RefObject<HTMLButtonElement | null>;
   authConfigured?: boolean;
@@ -39,13 +54,19 @@ interface ScreenTwoProps {
   saveStatus?: string;
   saveError?: string;
   missingTokenMap?: boolean;
+  defaultDetailsOpen?: boolean;
+  deadlineConfirmed?: boolean;
+  onStartOver: () => void;
   onToggleIncludeQuotesWhenCopying: (checked: boolean) => void;
   onCopyBrief: () => void;
   onCopyQuestions: () => void;
   onSelectDraftAnswer: (questionId: string, answer: string) => void;
   onChangeOtherDraft: (questionId: string, value: string) => void;
+  onConfirmQuestion?: (question: Question, confirmedValue: string) => void;
   onUseAssumption: (question: Question) => void;
   onOpenReply: () => void;
+  onViewDetails?: () => void;
+  onViewTodo?: () => void;
   onSignInToSave?: () => void;
   onSaveBrief?: () => void;
 }
@@ -72,7 +93,6 @@ interface BriefRowDisplay {
 function getBriefRowDisplay(item: AuditItem): BriefRowDisplay {
   const checklistCategory = findFieldTitle(item.field);
 
-  // If an item was placed under Text and images (content) when it's not really content ownership (e.g. Menu, Gallery)
   if (
     item.field === 'content' &&
     item.value &&
@@ -84,7 +104,6 @@ function getBriefRowDisplay(item: AuditItem): BriefRowDisplay {
     };
   }
 
-  // If a contact item is a short feature/method name (e.g. Online booking, Booking form, Contact form)
   if (
     item.field === 'contact' &&
     item.value &&
@@ -111,6 +130,18 @@ export function OriginalRequest({ text }: { text: string }) {
   return <p className="original-text">{text}</p>;
 }
 
+function scrollIntoViewRespectingMotion(element: HTMLElement | null) {
+  if (!element || typeof element.scrollIntoView !== 'function') return;
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  element.scrollIntoView({
+    behavior: reducedMotion ? 'auto' : 'smooth',
+    block: 'start',
+  });
+}
+
 export function ScreenTwo({
   rawText,
   isSampleMode,
@@ -126,8 +157,8 @@ export function ScreenTwo({
   flags,
   extractResponse,
   scopeChanges,
-  briefCopyStatus,
-  questionsCopyStatus,
+  briefCopied,
+  questionsCopied,
   copyError,
   replyButtonRef,
   authConfigured = false,
@@ -137,13 +168,19 @@ export function ScreenTwo({
   saveStatus = '',
   saveError = '',
   missingTokenMap = false,
+  defaultDetailsOpen = false,
+  deadlineConfirmed = true,
+  onStartOver,
   onToggleIncludeQuotesWhenCopying,
   onCopyBrief,
   onCopyQuestions,
   onSelectDraftAnswer,
   onChangeOtherDraft,
+  onConfirmQuestion,
   onUseAssumption,
   onOpenReply,
+  onViewDetails,
+  onViewTodo,
   onSignInToSave,
   onSaveBrief,
 }: ScreenTwoProps) {
@@ -155,6 +192,16 @@ export function ScreenTwo({
 
   const briefItems = [...confirmed, ...unclear, ...notMentioned, ...assumed, ...deferred];
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set());
+  const [detailsOpen, setDetailsOpen] = useState(defaultDetailsOpen);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const shouldScrollDetailsRef = useRef(false);
+
+  useEffect(() => {
+    if (detailsOpen && shouldScrollDetailsRef.current) {
+      shouldScrollDetailsRef.current = false;
+      scrollIntoViewRespectingMotion(detailsRef.current);
+    }
+  }, [detailsOpen]);
 
   const allExpanded =
     briefItems.length > 0 && briefItems.every((item) => expandedRowIds.has(item.id));
@@ -177,6 +224,27 @@ export function ScreenTwo({
     });
   }
 
+  function handleDetailsToggle(isOpen: boolean) {
+    if (isOpen && !detailsOpen) {
+      shouldScrollDetailsRef.current = true;
+    }
+    setDetailsOpen(isOpen);
+  }
+
+  function handleViewDetailsClick() {
+    if (pendingQuestions.length > 0) return;
+    if (onViewDetails) {
+      onViewDetails();
+      return;
+    }
+    if (detailsOpen) {
+      scrollIntoViewRespectingMotion(detailsRef.current);
+      return;
+    }
+    shouldScrollDetailsRef.current = true;
+    setDetailsOpen(true);
+  }
+
   const deliverables = extractResponse?.items.filter(
     (item) => (item.category === 'deliverable' || item.category === 'feature') && !isDeferredItem(item),
   ) ?? [];
@@ -184,8 +252,40 @@ export function ScreenTwo({
     (item) => item.category === 'responsibility',
   ) ?? [];
 
+  const remainingCount = pendingQuestions.length;
+  const viewDetailsLabel = remainingCount > 0
+    ? `View details · ${remainingCount} ${remainingCount === 1 ? 'question' : 'questions'} left`
+    : 'View details';
+  const todoDisabledReason = !deadlineConfirmed
+    ? `Disabled until ${remainingCount} ${remainingCount === 1 ? 'question' : 'questions'} & deadline confirmed`
+    : `Disabled until ${remainingCount} ${remainingCount === 1 ? 'question is' : 'questions are'} confirmed`;
+
   return (
     <div className="screen-two">
+      <div className="screen-top-nav-row screen-top-nav-split">
+        <button className="btn-subtle" onClick={onStartOver} type="button">
+          <ArrowLeftIcon />
+          <span>Start over</span>
+        </button>
+
+        {onViewTodo && (
+          <div className="todo-nav-status">
+            <button
+              className="btn btn-secondary btn-compact"
+              disabled={remainingCount > 0}
+              onClick={onViewTodo}
+              type="button"
+            >
+              <CheckSquareIcon />
+              <span>TODO</span>
+            </button>
+            {remainingCount > 0 && (
+              <span className="quiet-text todo-disabled-reason">{todoDisabledReason}</span>
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="screen-header-row">
         <h1 className="page-title">Brief review</h1>
         {isSampleMode && <span className="quiet-text">Sample data (not a real client)</span>}
@@ -208,7 +308,8 @@ export function ScreenTwo({
                 onClick={onSaveBrief}
                 type="button"
               >
-                {savingBrief ? 'Saving…' : 'Save brief'}
+                <SaveIcon />
+                <span>{savingBrief ? 'Saving…' : 'Save brief'}</span>
               </button>
             ) : (
               <button
@@ -217,7 +318,8 @@ export function ScreenTwo({
                 onClick={onSignInToSave}
                 type="button"
               >
-                {authBusy ? 'Signing in…' : 'Sign in to save brief'}
+                <LogInIcon />
+                <span>{authBusy ? 'Logging in…' : 'Log in to save brief'}</span>
               </button>
             )}
             <p className="quiet-text save-privacy-note">
@@ -228,13 +330,6 @@ export function ScreenTwo({
           {saveError && <p className="error-text" role="alert">{saveError}</p>}
         </div>
       )}
-
-      <section className="panel original-panel" aria-labelledby="original-heading">
-        <div className="panel-header-row">
-          <h2 id="original-heading" className="panel-title">Original message</h2>
-        </div>
-        <OriginalRequest text={rawText} />
-      </section>
 
       <div className="two-col-grid">
         <section className="panel" aria-labelledby="brief-heading">
@@ -250,10 +345,16 @@ export function ScreenTwo({
                 onClick={toggleAllRows}
                 type="button"
               >
-                {allExpanded ? 'Collapse all' : 'Expand all'}
+                <ChevronsUpDownIcon />
+                <span>{allExpanded ? 'Collapse all' : 'Expand all'}</span>
               </button>
-              <button className="btn btn-secondary" onClick={onCopyBrief} type="button">
-                Copy brief
+              <button
+                className={`btn btn-secondary${briefCopied ? ' is-copied' : ''}`}
+                onClick={onCopyBrief}
+                type="button"
+              >
+                {briefCopied ? <CheckIcon /> : <CopyIcon />}
+                <span>{briefCopied ? 'Copied' : 'Copy brief'}</span>
               </button>
             </div>
           </div>
@@ -268,11 +369,11 @@ export function ScreenTwo({
               Include quotes when copying
             </label>
           </div>
-          {briefCopyStatus && <p className="status-text" role="status">{briefCopyStatus}</p>}
           {copyError && <p className="error-text" role="alert">{copyError}</p>}
 
           <AuditGroup
             heading="Confirmed"
+            boldHeading
             items={confirmed}
             itemChanges={itemChanges}
             expandedRowIds={expandedRowIds}
@@ -281,6 +382,7 @@ export function ScreenTwo({
           />
           <AuditGroup
             heading="Unclear"
+            boldHeading
             items={unclear}
             itemChanges={itemChanges}
             expandedRowIds={expandedRowIds}
@@ -289,6 +391,7 @@ export function ScreenTwo({
           />
           <AuditGroup
             heading="Not mentioned"
+            boldHeading
             items={notMentioned}
             itemChanges={itemChanges}
             expandedRowIds={expandedRowIds}
@@ -298,6 +401,7 @@ export function ScreenTwo({
           {assumed.length > 0 && (
             <AuditGroup
               heading="Assumed"
+              boldHeading={false}
               items={assumed}
               itemChanges={itemChanges}
               expandedRowIds={expandedRowIds}
@@ -308,6 +412,7 @@ export function ScreenTwo({
           {deferred.length > 0 && (
             <AuditGroup
               heading="Deferred"
+              boldHeading={false}
               items={deferred}
               itemChanges={itemChanges}
               expandedRowIds={expandedRowIds}
@@ -321,18 +426,20 @@ export function ScreenTwo({
           <div className="panel-header-row">
             <div>
               <h2 id="questions-heading" className="panel-title">Questions for the client</h2>
-              <p className="panel-hint">Draft choices stay local until the client confirms.</p>
+              <p className="panel-hint">
+                Selecting an option saves a draft. Confirm answers received by phone or add a client reply.
+              </p>
             </div>
             <button
-              className="btn btn-secondary"
+              className={`btn btn-secondary${questionsCopied ? ' is-copied' : ''}`}
               disabled={pendingQuestions.length === 0}
               onClick={onCopyQuestions}
               type="button"
             >
-              Copy questions
+              {questionsCopied ? <CheckIcon /> : <CopyIcon />}
+              <span>{questionsCopied ? 'Copied' : 'Copy questions'}</span>
             </button>
           </div>
-          {questionsCopyStatus && <p className="status-text" role="status">{questionsCopyStatus}</p>}
 
           {pendingQuestions.length > 0 ? (
             <ol className="questions-list">
@@ -340,33 +447,53 @@ export function ScreenTwo({
                 const selected = draftAnswers[question.id] ?? '';
                 const otherLetter = String.fromCharCode(97 + question.options.length);
                 const notSureLetter = String.fromCharCode(98 + question.options.length);
+                const isTimeline = question.fieldId === 'timeline';
+                const isOtherSelected = selected === 'Other' || selected.startsWith('Other:');
+                const confirmCandidate = isOtherSelected
+                  ? (otherDrafts[question.id] ?? '').trim()
+                  : selected.trim();
+                const isNotSureSelected = confirmCandidate.toLowerCase().includes('not sure');
+                const canConfirm =
+                  Boolean(confirmCandidate) &&
+                  !isNotSureSelected &&
+                  (!isTimeline || hasConfirmedDateOrDuration(confirmCandidate));
+                const showTimelineHint =
+                  isTimeline &&
+                  Boolean(confirmCandidate) &&
+                  !isNotSureSelected &&
+                  !hasConfirmedDateOrDuration(confirmCandidate);
+
                 return (
                   <li className="question-item" key={question.id}>
                     <h3 className="question-title">
                       {index + 1}. {restore(question.text, tokenMap)}
+                      {isTimeline ? ' (required)' : ''}
                     </h3>
                     <div className="option-list">
                       {question.options.map((option, optionIndex) => {
                         const letter = String.fromCharCode(97 + optionIndex);
+                        const isSelected = selected === option;
                         return (
                           <button
-                            aria-pressed={selected === option}
-                            className={`btn btn-option${selected === option ? ' is-selected' : ''}`}
+                            aria-pressed={isSelected}
+                            className={`btn btn-option${isSelected ? ' is-selected' : ''}`}
                             key={option}
                             onClick={() => onSelectDraftAnswer(question.id, option)}
                             type="button"
                           >
+                            {isSelected ? <CheckIcon /> : <CircleIcon />}
                             <span>{letter})</span>
                             <span>{restore(option, tokenMap)}</span>
                           </button>
                         );
                       })}
                       <button
-                        aria-pressed={selected === 'Other' || selected.startsWith('Other:')}
-                        className={`btn btn-option${selected === 'Other' || selected.startsWith('Other:') ? ' is-selected' : ''}`}
+                        aria-pressed={isOtherSelected}
+                        className={`btn btn-option${isOtherSelected ? ' is-selected' : ''}`}
                         onClick={() => onSelectDraftAnswer(question.id, 'Other')}
                         type="button"
                       >
+                        {isOtherSelected ? <CheckIcon /> : <CircleIcon />}
                         <span>{otherLetter})</span>
                         <span>Other</span>
                       </button>
@@ -376,11 +503,28 @@ export function ScreenTwo({
                         onClick={() => onSelectDraftAnswer(question.id, 'Not sure')}
                         type="button"
                       >
+                        {selected === 'Not sure' ? <CheckIcon /> : <CircleIcon />}
                         <span>{notSureLetter})</span>
                         <span>Not sure</span>
                       </button>
                     </div>
-                    {(selected === 'Other' || selected.startsWith('Other:')) && (
+
+                    {isTimeline && (
+                      <div className="date-input-group">
+                        <label className="field-label" htmlFor={`date-${question.id}`}>
+                          Or enter a target date
+                        </label>
+                        <input
+                          id={`date-${question.id}`}
+                          className="text-field date-field"
+                          onChange={(event) => onSelectDraftAnswer(question.id, event.target.value)}
+                          type="date"
+                          value={/^\d{4}-\d{2}-\d{2}$/.test(selected) ? selected : ''}
+                        />
+                      </div>
+                    )}
+
+                    {isOtherSelected && (
                       <div className="other-input-group">
                         <label className="field-label" htmlFor={`other-${question.id}`}>
                           Other detail
@@ -389,21 +533,46 @@ export function ScreenTwo({
                           id={`other-${question.id}`}
                           className="text-field"
                           onChange={(event) => onChangeOtherDraft(question.id, event.target.value)}
-                          placeholder="Write the detail to confirm with the client"
+                          placeholder={
+                            isTimeline
+                              ? 'Enter a specific date or duration (e.g. 2 weeks or June 20)'
+                              : 'Write the detail to confirm with the client'
+                          }
                           type="text"
                           value={otherDrafts[question.id] ?? ''}
                         />
                       </div>
                     )}
-                    {question.assumption && (
-                      <button
-                        className="btn btn-link"
-                        onClick={() => onUseAssumption(question)}
-                        type="button"
-                      >
-                        Use assumption: {restore(question.assumption, tokenMap)}
-                      </button>
+
+                    {showTimelineHint && (
+                      <p className="quiet-text deadline-hint">
+                        Enter a specific date or duration (e.g. 2 weeks or 2026-12-20). &ldquo;Quickly&rdquo; doesn&apos;t count.
+                      </p>
                     )}
+
+                    <div className="question-actions-row">
+                      {onConfirmQuestion && (
+                        <button
+                          className="btn btn-primary"
+                          disabled={!canConfirm}
+                          onClick={() => onConfirmQuestion(question, confirmCandidate)}
+                          type="button"
+                        >
+                          <CheckIcon />
+                          <span>Client confirmed this</span>
+                        </button>
+                      )}
+                      {question.assumption && !isTimeline && (
+                        <button
+                          className="btn btn-link"
+                          onClick={() => onUseAssumption(question)}
+                          type="button"
+                        >
+                          <CheckIcon />
+                          <span>Use assumption: {restore(question.assumption, tokenMap)}</span>
+                        </button>
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -414,30 +583,20 @@ export function ScreenTwo({
         </section>
       </div>
 
-      <details className="more-details">
-        <summary className="btn btn-secondary more-details-summary">
-          <span>More details</span>
-          <svg
-            aria-hidden="true"
-            className="more-details-arrow"
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-          >
-            <path
-              d="M4 6l4 4 4-4"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+      <details
+        className="more-details"
+        open={detailsOpen}
+        onToggle={(event) => handleDetailsToggle(event.currentTarget.open)}
+        ref={detailsRef}
+      >
+        <summary className="btn-subtle more-details-summary">
+          <span>{detailsOpen ? 'Hide details' : 'More details'}</span>
+          {detailsOpen ? <ChevronUpIcon /> : <ChevronDownIcon />}
         </summary>
         <div className="more-details-body">
           <section className="detail-block" aria-labelledby="readiness-detail-heading">
             <h3 id="readiness-detail-heading" className="subsection-title">Readiness</h3>
-            <p className="detail-text">
+            <p className="detail-text tabular-nums">
               {readinessResult.score}% ready ({readinessResult.settled} of {readinessResult.total} items settled)
             </p>
             {readinessResult.blockers.length > 0 ? (
@@ -477,7 +636,7 @@ export function ScreenTwo({
               <ul className="detail-list">
                 {deliverables.map((item, index) => (
                   <li key={`${item.id}-${index}`}>
-                    <strong className="item-title">{restore(item.text, tokenMap)}</strong>
+                    <span>{restore(item.text, tokenMap)}</span>
                   </li>
                 ))}
               </ul>
@@ -492,7 +651,7 @@ export function ScreenTwo({
               <ul className="detail-list">
                 {responsibilities.map((item, index) => (
                   <li key={`${item.id}-${index}`}>
-                    <strong className="item-title">{restore(item.text, tokenMap)}</strong>
+                    <span>{restore(item.text, tokenMap)}</span>
                   </li>
                 ))}
               </ul>
@@ -507,24 +666,42 @@ export function ScreenTwo({
               <ul className="detail-list">
                 {scopeChanges.map((change, index) => (
                   <li key={`${change.field}-${index}`}>
-                    <strong className="item-title">{restore(change.title, tokenMap)}</strong> ({SCOPE_KIND_LABELS[change.kind]})
+                    <span>{restore(change.title, tokenMap)}</span> ({SCOPE_KIND_LABELS[change.kind]})
                     {change.previous ? ` (previously: ${restore(change.previous, tokenMap)})` : ''}
                   </li>
                 ))}
               </ul>
             </section>
           )}
+
+          <section className="detail-block" aria-labelledby="original-heading">
+            <h3 id="original-heading" className="subsection-title">Original message</h3>
+            <OriginalRequest text={rawText} />
+          </section>
         </div>
       </details>
 
       <div className="center-action">
         <button
-          className="btn btn-primary"
+          className="btn btn-secondary"
           onClick={onOpenReply}
           ref={replyButtonRef}
           type="button"
         >
-          Add client reply
+          <ReplyIcon />
+          <span>Add client reply</span>
+        </button>
+      </div>
+
+      <div className="floating-cta-wrap">
+        <button
+          className="btn btn-primary floating-cta"
+          disabled={remainingCount > 0}
+          onClick={handleViewDetailsClick}
+          type="button"
+        >
+          <span>{viewDetailsLabel}</span>
+          <ArrowRightIcon />
         </button>
       </div>
     </div>
@@ -533,6 +710,7 @@ export function ScreenTwo({
 
 function AuditGroup({
   heading,
+  boldHeading,
   items,
   itemChanges,
   expandedRowIds,
@@ -540,6 +718,7 @@ function AuditGroup({
   emptyText,
 }: {
   heading: string;
+  boldHeading: boolean;
   items: AuditItem[];
   itemChanges: Record<string, ItemChangeTag>;
   expandedRowIds: Set<string>;
@@ -548,7 +727,9 @@ function AuditGroup({
 }) {
   return (
     <div className="audit-group">
-      <h3 className="subsection-title">{heading} ({items.length})</h3>
+      <h3 className={`subsection-title${boldHeading ? ' is-bold-heading' : ' is-regular-heading'}`}>
+        {heading} ({items.length})
+      </h3>
       {items.length > 0 ? (
         <ul className="audit-list">
           {items.map((item) => {
@@ -563,25 +744,10 @@ function AuditGroup({
                 >
                   <summary className="brief-row-summary">
                     <span className="brief-row-main">
-                      <strong className="item-title">{display.name}</strong>
+                      <span className="brief-row-title">{display.name}</span>
                       {changeTag && <span className="change-tag">{changeTag}</span>}
                     </span>
-                    <svg
-                      aria-hidden="true"
-                      className="brief-row-chevron"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                    >
-                      <path
-                        d="M4 6l4 4 4-4"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    <ChevronDownIcon className="brief-row-chevron" />
                   </summary>
                   <div className="brief-row-body">
                     <p className="brief-detail-line">

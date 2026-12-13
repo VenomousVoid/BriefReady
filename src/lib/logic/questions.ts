@@ -1,17 +1,27 @@
 import type { AuditItem, Question, Tier } from '../../types';
 import { CHECKLISTS } from './checklists';
+import { isTimelineItemConfirmed } from './deadline';
 import { matchVague } from './vagueWords';
 
 const MAX_MUST_QUESTIONS = 5;
 
 /**
- * Build questions from Missing and Unclear items
+ * Build questions from Missing and Unclear items.
+ * Deadline (timeline) is required: if there is no confirmed date or duration
+ * (including if timeline is Assumed or missing), always ask.
  */
 export function buildQuestions(items: AuditItem[]): Question[] {
   const questions: Question[] = [];
+  let hasTimelineQuestion = false;
+  const hasConfirmedDeadline = items.some((item) => isTimelineItemConfirmed(item));
 
   for (const item of items) {
-    if (item.label !== 'Missing' && item.label !== 'Unclear') {
+    const isRequiredTimeline = item.field === 'timeline' && !isTimelineItemConfirmed(item);
+
+    if (!isRequiredTimeline && item.label !== 'Missing' && item.label !== 'Unclear') {
+      continue;
+    }
+    if (item.field === 'timeline' && !isRequiredTimeline) {
       continue;
     }
 
@@ -38,7 +48,8 @@ export function buildQuestions(items: AuditItem[]): Question[] {
       if (field) {
         if (!ask) ask = field.ask;
         if (!options) options = field.options;
-        assume = field.assume;
+        // Never allow an assumption for deadline
+        assume = item.field === 'timeline' ? undefined : field.assume;
         price = field.price;
         time = field.time;
         break;
@@ -52,7 +63,10 @@ export function buildQuestions(items: AuditItem[]): Question[] {
 
     // Determine tier
     let tier: Tier;
-    if (assume && price < 2 && time < 2) {
+    if (item.field === 'timeline') {
+      tier = 'must';
+      hasTimelineQuestion = true;
+    } else if (assume && price < 2 && time < 2) {
       tier = 'assume';
     } else if (price + time >= 3) {
       tier = 'must';
@@ -66,8 +80,21 @@ export function buildQuestions(items: AuditItem[]): Question[] {
       text: ask,
       options,
       tier,
-      assumption: assume,
+      ...(assume ? { assumption: assume } : {}),
     });
+  }
+
+  if (items.length > 0 && !hasConfirmedDeadline && !hasTimelineQuestion) {
+    const timelineField = CHECKLISTS.website.find((f) => f.id === 'timeline');
+    if (timelineField) {
+      questions.push({
+        id: 'timeline',
+        fieldId: 'timeline',
+        text: timelineField.ask,
+        options: timelineField.options,
+        tier: 'must',
+      });
+    }
   }
 
   // Limit 'must' questions to MAX_MUST_QUESTIONS
@@ -82,7 +109,7 @@ export function buildQuestions(items: AuditItem[]): Question[] {
     return bScore - aScore;
   });
 
-  // If too many 'must', downgrade extras to 'should'
+  // If too many 'must', downgrade extras to 'should' (never downgrade timeline if possible)
   if (mustQuestions.length > MAX_MUST_QUESTIONS) {
     const extras = mustQuestions.splice(MAX_MUST_QUESTIONS);
     for (const q of extras) {

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runPipeline } from './pipeline';
+import {
+  classifyPipelineErrorStatus,
+  PIPELINE_STAGE_LABELS,
+  runPipeline,
+} from './pipeline';
 import * as api from '../api';
 import type { ExtractResponse } from '../../types';
 
@@ -171,5 +175,23 @@ describe('pipeline', () => {
       ['checking-quotes'],
       ['building-questions'],
     ]);
+    expect(PIPELINE_STAGE_LABELS).toEqual({
+      reading: 'Reading request',
+      'checking-quotes': 'Checking quotes',
+      'building-questions': 'Building questions',
+    });
+  });
+
+  it('classifies pipeline errors into timed-out, rate-limited, or failed', () => {
+    expect(
+      classifyPipelineErrorStatus(new api.ExtractApiError('Too many requests', 'RATE_LIMITED', 429)),
+    ).toBe('rate-limited');
+    expect(
+      classifyPipelineErrorStatus(new api.ExtractApiError('Timed out', 'TIMEOUT', 408)),
+    ).toBe('timed-out');
+    expect(
+      classifyPipelineErrorStatus(new api.ExtractApiError('Server error', 'EXTRACTION_FAILED', 502)),
+    ).toBe('failed');
+    expect(classifyPipelineErrorStatus(new Error('Network down'))).toBe('failed');
   });
 });

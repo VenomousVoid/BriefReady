@@ -1,10 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
+import { AuthProvider } from '../../context/AuthContext';
 import { BriefProvider } from '../../context/BriefContext';
 import BriefReadyFlow from './BriefReadyFlow';
+import { DetailsPage } from './DetailsPage';
+import { ReplyDialog } from './ReplyDialog';
+import { ScreenOne } from './ScreenOne';
 import { OriginalRequest, ScreenTwo } from './ScreenTwo';
+import { TodoPage } from './TodoPage';
 import { buildClientMessage, computeItemChanges } from './clientMessage';
 import type { AuditItem, Question } from '../../types';
 
@@ -68,7 +74,7 @@ describe('computeItemChanges', () => {
 });
 
 describe('Two-screen UI rendering', () => {
-  it('renders Screen 1 with requested headline, subtitle, input, masked preview, Analyze button, and no logo or B mark', () => {
+  it('renders Screen 1 with requested headline, subtitle, input, masked preview, floating Analyze button, guest prompt, and no logo or B mark', () => {
     const markup = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -84,12 +90,44 @@ describe('Two-screen UI rendering', () => {
     );
     expect(markup).toContain('Client message');
     expect(markup).toContain('Masked preview');
+    expect(markup).toContain('floating-cta');
     expect(markup).toContain('>Analyze<');
     expect(markup).not.toContain('brand-mark');
     expect(markup).not.toContain('>B<');
+
+    const guestScreenOne = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        rawText: '',
+        maxLength: 5000,
+        maskAmounts: false,
+        requestMask: { maskedText: '', tokenMap: {}, suggestions: [] },
+        revealedTokens: new Set<string>(),
+        customValues: [],
+        selectedText: '',
+        loading: false,
+        progressStage: 'reading',
+        error: '',
+        rateLimited: false,
+        manualNotes: '',
+        authConfigured: true,
+        isSignedIn: false,
+        onChangeRawText: () => {},
+        onSelectText: () => {},
+        onToggleMaskAmounts: () => {},
+        onHideSelectedText: () => {},
+        onToggleRevealToken: () => {},
+        onRemoveCustomValue: () => {},
+        onAnalyze: () => {},
+        onCancel: () => {},
+        onChangeManualNotes: () => {},
+        onContinueManually: () => {},
+      }),
+    );
+    expect(guestScreenOne).toContain('Log in to save your work.');
+    expect(guestScreenOne).not.toContain('Log in to save brief');
   });
 
-  it('renders Screen 2 Project brief as closed <details> rows with own item names, category/value/quote details, Expand all, and Include quotes when copying', () => {
+  it('renders Screen 2 with Start over under nav, side-by-side brief & questions, non-bold rows, More details / Hide details with Original message last, Add client reply below, and floating View details CTA', () => {
     const items: AuditItem[] = [
       { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe site', quote: 'Need a modern cafe website', source: 'request' },
       { id: 'menu', field: 'content', title: 'Text and images', label: 'Confirmed', value: 'Menu', quote: 'Menu', source: 'request' },
@@ -102,42 +140,45 @@ describe('Two-screen UI rendering', () => {
       { id: 'q-budget', fieldId: 'budget', text: 'What is your budget?', options: ['Under $1000', '$1000-$5000'], tier: 'must' },
     ];
 
-    const markup = renderToStaticMarkup(
-      createElement(ScreenTwo, {
-        rawText: 'Need a website quickly, etc.',
-        isSampleMode: false,
-        manualFallback: false,
-        includeQuotesWhenCopying: false,
-        visibleAuditItems: items,
-        pendingQuestions: questions,
-        itemChanges: { timeline: 'Updated', booking: 'New' },
-        tokenMap: {},
-        draftAnswers: {},
-        otherDrafts: {},
-        readinessResult: { score: 60, settled: 2, total: 4, blockers: [] },
-        flags: [{ kind: 'open_ended', quote: 'etc.', why: 'Open-ended list (etc)' }],
-        extractResponse: { projectType: 'website', items: [] },
-        scopeChanges: [
-          { kind: 'answered', field: 'contact', title: 'Contact or booking', quote: 'online booking' },
-        ],
-        briefCopyStatus: '',
-        questionsCopyStatus: '',
-        copyError: '',
-        replyButtonRef: { current: null },
-        onToggleIncludeQuotesWhenCopying: () => {},
-        onCopyBrief: () => {},
-        onCopyQuestions: () => {},
-        onSelectDraftAnswer: () => {},
-        onChangeOtherDraft: () => {},
-        onUseAssumption: () => {},
-        onOpenReply: () => {},
-      }),
-    );
+    const baseProps = {
+      rawText: 'Need a website quickly, etc.',
+      isSampleMode: false,
+      manualFallback: false,
+      includeQuotesWhenCopying: false,
+      visibleAuditItems: items,
+      pendingQuestions: questions,
+      itemChanges: { timeline: 'Updated' as const, booking: 'New' as const },
+      tokenMap: {},
+      draftAnswers: {},
+      otherDrafts: {},
+      readinessResult: { score: 60, settled: 2, total: 4, blockers: [] },
+      flags: [{ kind: 'open_ended' as const, quote: 'etc.', why: 'Open-ended list (etc)' }],
+      extractResponse: { projectType: 'website' as const, items: [] },
+      scopeChanges: [
+        { kind: 'answered' as const, field: 'contact', title: 'Contact or booking', quote: 'online booking' },
+      ],
+      briefCopied: false,
+      questionsCopied: false,
+      copyError: '',
+      replyButtonRef: { current: null },
+      onStartOver: () => {},
+      onToggleIncludeQuotesWhenCopying: () => {},
+      onCopyBrief: () => {},
+      onCopyQuestions: () => {},
+      onSelectDraftAnswer: () => {},
+      onChangeOtherDraft: () => {},
+      onUseAssumption: () => {},
+      onOpenReply: () => {},
+    };
 
-    expect(markup).toContain('Original message');
+    const markup = renderToStaticMarkup(createElement(ScreenTwo, baseProps));
+
+    expect(markup).toContain('>Start over<');
+    expect(markup.indexOf('Start over')).toBeLessThan(markup.indexOf('Project brief'));
     expect(markup).toContain('Confirmed');
     expect(markup).toContain('Unclear');
     expect(markup).toContain('Not mentioned');
+    expect(markup).toContain('is-bold-heading');
     expect(markup).toContain('Expand all');
     expect(markup).toContain('Include quotes when copying');
     expect(markup).not.toContain('Show quotes');
@@ -153,11 +194,20 @@ describe('Two-screen UI rendering', () => {
     expect(markup).not.toContain('<details class="more-details" open');
     expect(markup.indexOf('More details')).toBeLessThan(markup.indexOf('Add client reply'));
 
-    // Closed summary shows item's own name for Menu, Gallery, Online booking (never Text and images for Menu/Gallery)
-    expect(markup).toContain('<strong class="item-title">Menu</strong>');
-    expect(markup).toContain('<strong class="item-title">Gallery</strong>');
-    expect(markup).toContain('<strong class="item-title">Online booking</strong>');
-    expect(markup).not.toContain('<strong class="item-title">Text and images</strong>');
+    // Original message is NOT above the brief; it sits last inside More details
+    expect(markup.indexOf('Project brief')).toBeLessThan(markup.indexOf('Original message'));
+    expect(markup.indexOf('Reply scope comparison')).toBeLessThan(markup.indexOf('Original message'));
+
+    // Floating View details button is disabled with remaining question count
+    expect(markup).toContain('View details · 1 question left');
+    expect(markup).toContain('disabled=""');
+
+    // Closed summary shows item's own name as regular weight (not <strong>)
+    expect(markup).toContain('<span class="brief-row-title">Menu</span>');
+    expect(markup).toContain('<span class="brief-row-title">Gallery</span>');
+    expect(markup).toContain('<span class="brief-row-title">Online booking</span>');
+    expect(markup).not.toContain('<strong class="item-title">Menu</strong>');
+    expect(markup).not.toContain('<span class="brief-row-title">Text and images</span>');
 
     // Open body has category, value when differing from name, and quote or "No direct quote in message."
     expect(markup).toContain('Category:</span> Contact or booking');
@@ -167,6 +217,22 @@ describe('Two-screen UI rendering', () => {
     expect(markup).toContain('<blockquote class="item-quote">Need a modern cafe website</blockquote>');
     expect(markup).toContain('No direct quote in message.');
     expect(markup).not.toContain('(etc) (etc.)');
+
+    // When More details is open, summary reads Hide details, and when no questions remain View details is enabled and Copied state appears on copy buttons
+    const openReadyMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        pendingQuestions: [],
+        briefCopied: true,
+        questionsCopied: true,
+        defaultDetailsOpen: true,
+      }),
+    );
+    expect(openReadyMarkup).toContain('Hide details');
+    expect(openReadyMarkup).toContain('>Copied<');
+    expect(openReadyMarkup).not.toContain('Brief copied.');
+    expect(openReadyMarkup).not.toContain('Questions copied.');
+    expect(openReadyMarkup).toContain('>View details<');
   });
 
   it('renders Screen 2 with cafe sample data cleanly and without logo or B mark', async () => {
@@ -205,10 +271,11 @@ describe('Two-screen UI rendering', () => {
         flags: findFlags(cafe.maskResult.maskedText),
         extractResponse: cafe.extractResponse,
         scopeChanges: [],
-        briefCopyStatus: '',
-        questionsCopyStatus: '',
+        briefCopied: false,
+        questionsCopied: false,
         copyError: '',
         replyButtonRef: { current: null },
+        onStartOver: () => {},
         onToggleIncludeQuotesWhenCopying: () => {},
         onCopyBrief: () => {},
         onCopyQuestions: () => {},
@@ -225,8 +292,7 @@ describe('Two-screen UI rendering', () => {
     expect(markup).not.toContain('brand-mark');
   });
 
-  it('renders Screen 2 save controls for guest vs signed-in, privacy notice, and missing token map banner', async () => {
-    const { AuthProvider } = await import('../../context/AuthContext');
+  it('renders header navigation, avatar menu, Screen 2 save controls, privacy notice, and dashboard view', async () => {
     const { SiteHeader } = await import('./SiteHeader');
     const { DashboardListView } = await import('../dashboard/DashboardPage');
 
@@ -245,10 +311,11 @@ describe('Two-screen UI rendering', () => {
       flags: [],
       extractResponse: { projectType: 'website' as const, items: [] },
       scopeChanges: [],
-      briefCopyStatus: '',
-      questionsCopyStatus: '',
+      briefCopied: false,
+      questionsCopied: false,
       copyError: '',
       replyButtonRef: { current: null },
+      onStartOver: () => {},
       onToggleIncludeQuotesWhenCopying: () => {},
       onCopyBrief: () => {},
       onCopyQuestions: () => {},
@@ -266,7 +333,7 @@ describe('Two-screen UI rendering', () => {
         missingTokenMap: true,
       }),
     );
-    expect(guestMarkup).toContain('Sign in to save brief');
+    expect(guestMarkup).toContain('Log in to save brief');
     expect(guestMarkup).toContain(
       'Only the masked version is saved. Anything you left unhidden is saved as written.',
     );
@@ -280,7 +347,7 @@ describe('Two-screen UI rendering', () => {
       }),
     );
     expect(signedInMarkup).toContain('Save brief');
-    expect(signedInMarkup).not.toContain('Sign in to save brief');
+    expect(signedInMarkup).not.toContain('Log in to save brief');
 
     const unconfiguredMarkup = renderToStaticMarkup(
       createElement(ScreenTwo, {
@@ -290,7 +357,7 @@ describe('Two-screen UI rendering', () => {
       }),
     );
     expect(unconfiguredMarkup).not.toContain('Save brief');
-    expect(unconfiguredMarkup).not.toContain('Sign in to save brief');
+    expect(unconfiguredMarkup).not.toContain('Log in to save brief');
 
     const headerGuest = renderToStaticMarkup(
       createElement(
@@ -303,7 +370,8 @@ describe('Two-screen UI rendering', () => {
         ),
       ),
     );
-    expect(headerGuest).toContain('>Sign in<');
+    expect(headerGuest).toContain('>Log in<');
+    expect(headerGuest).not.toContain('Start over');
 
     const headerSignedIn = renderToStaticMarkup(
       createElement(
@@ -318,13 +386,15 @@ describe('Two-screen UI rendering', () => {
               user: { id: 'u1', name: 'Priya Sharma', avatarUrl: 'https://example.com/a.png', email: 'priya@example.com' },
             },
           },
-          createElement(BriefProvider, null, createElement(SiteHeader)),
+          createElement(BriefProvider, null, createElement(SiteHeader, { defaultMenuOpen: true })),
         ),
       ),
     );
-    expect(headerSignedIn).toContain('Priya Sharma');
-    expect(headerSignedIn).toContain('>Sign out<');
+    expect(headerSignedIn).toContain('Dashboard');
     expect(headerSignedIn).toContain('/dashboard');
+    expect(headerSignedIn).toContain('Priya Sharma');
+    expect(headerSignedIn).toContain('>Log out<');
+    expect(headerSignedIn).not.toContain('Start over');
 
     const dashboardMarkup = renderToStaticMarkup(
       createElement(DashboardListView, {
@@ -366,8 +436,472 @@ describe('Two-screen UI rendering', () => {
     );
     expect(dashboardMarkup).toContain('Saved briefs');
     expect(dashboardMarkup).toContain('New brief');
+    expect(dashboardMarkup).toContain('floating-cta');
     expect(dashboardMarkup).toContain('Cafe website for [[PERSON_1]]');
+    expect(dashboardMarkup).toContain('Website · No main features yet · No confirmed deadline');
     expect(dashboardMarkup).toContain('Hidden values not in this browser');
     expect(dashboardMarkup).toContain('Confirm delete');
+    expect(dashboardMarkup).toContain('dashboard-search');
+    expect(dashboardMarkup).toContain('dashboard-sort');
+  });
+
+  it('renders ScreenOne blurred loading overlay with real stage labels and explicit outcome states', () => {
+    const baseScreenOneProps = {
+      rawText: 'Need a cafe website by Dec 20.',
+      maxLength: 5000,
+      maskAmounts: false,
+      requestMask: { maskedText: 'Need a cafe website by Dec 20.', tokenMap: {}, suggestions: [] },
+      revealedTokens: new Set<string>(),
+      customValues: [],
+      selectedText: '',
+      loading: false,
+      progressStage: 'reading' as const,
+      error: '',
+      rateLimited: false,
+      manualNotes: '',
+      authConfigured: false,
+      isSignedIn: false,
+      onChangeRawText: () => {},
+      onSelectText: () => {},
+      onToggleMaskAmounts: () => {},
+      onHideSelectedText: () => {},
+      onToggleRevealToken: () => {},
+      onRemoveCustomValue: () => {},
+      onAnalyze: () => {},
+      onCancel: () => {},
+      onChangeManualNotes: () => {},
+      onContinueManually: () => {},
+    };
+
+    const loadingReading = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        loading: true,
+        requestStatus: 'loading',
+        progressStage: 'reading',
+      }),
+    );
+    expect(loadingReading).toContain('screen-one-body is-screen-blurred');
+    expect(loadingReading).toContain('analysis-overlay');
+    expect(loadingReading).toContain('Reading request');
+    expect(loadingReading).toContain('>Cancel<');
+
+    const loadingQuotes = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        loading: true,
+        requestStatus: 'loading',
+        progressStage: 'checking-quotes',
+      }),
+    );
+    expect(loadingQuotes).toContain('Checking quotes');
+
+    const loadingQuestions = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        loading: true,
+        requestStatus: 'loading',
+        progressStage: 'building-questions',
+      }),
+    );
+    expect(loadingQuestions).toContain('Building questions');
+
+    const cancelledMarkup = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        requestStatus: 'cancelled',
+        error: 'Analysis was cancelled. Your message is still here.',
+      }),
+    );
+    expect(cancelledMarkup).toContain('>Cancelled<');
+    expect(cancelledMarkup).toContain('>Retry<');
+    expect(cancelledMarkup).not.toContain('analysis-overlay');
+
+    const timedOutMarkup = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        requestStatus: 'timed-out',
+        error: 'The request timed out after 30 seconds.',
+      }),
+    );
+    expect(timedOutMarkup).toContain('>Timed out<');
+    expect(timedOutMarkup).toContain('>Retry<');
+    expect(timedOutMarkup).toContain('Continue manually');
+
+    const rateLimitedMarkup = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        requestStatus: 'rate-limited',
+        rateLimited: true,
+        error: 'Rate limit reached. Please wait 45 seconds before trying again.',
+      }),
+    );
+    expect(rateLimitedMarkup).toContain('>Rate limit reached<');
+    expect(rateLimitedMarkup).toContain('>Retry<');
+
+    const failedMarkup = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        ...baseScreenOneProps,
+        requestStatus: 'failed',
+        error: 'Could not extract scope.',
+      }),
+    );
+    expect(failedMarkup).toContain('>Failed<');
+    expect(failedMarkup).toContain('>Retry<');
+    expect(failedMarkup).toContain('Continue manually');
+  });
+
+  it('locks ReplyDialog close controls during loading and renders Cancelled, Failed, Timed out, and Rate limit states', () => {
+    const baseReplyProps = {
+      open: true,
+      replyText: 'Launch by Dec 20 and budget is $3000.',
+      maxLength: 5000,
+      replyMask: { maskedText: 'Launch by Dec 20 and budget is $3000.', tokenMap: {}, suggestions: [] },
+      revealedReplyTokens: new Set<string>(),
+      selectedReplyText: '',
+      loading: false,
+      progressStage: 'checking-quotes' as const,
+      error: '',
+      rateLimited: false,
+      returnFocusTo: { current: null },
+      onChangeReplyText: () => {},
+      onSelectReplyText: () => {},
+      onHideSelectedReplyText: () => {},
+      onToggleRevealReplyToken: () => {},
+      onSubmit: () => {},
+      onCancelAnalysis: () => {},
+      onClose: () => {},
+    };
+
+    const loadingMarkup = renderToStaticMarkup(
+      createElement(ReplyDialog, {
+        ...baseReplyProps,
+        loading: true,
+        replyStatus: 'loading',
+        progressStage: 'checking-quotes',
+      }),
+    );
+    expect(loadingMarkup).toContain('Checking quotes');
+    expect(loadingMarkup).toMatch(/aria-label="Close popup"[^>]*disabled=""/);
+    expect(loadingMarkup).toContain('>Cancel<');
+
+    const cancelledMarkup = renderToStaticMarkup(
+      createElement(ReplyDialog, {
+        ...baseReplyProps,
+        replyStatus: 'cancelled',
+        error: 'Reply analysis was cancelled.',
+      }),
+    );
+    expect(cancelledMarkup).toContain('>Cancelled<');
+    expect(cancelledMarkup).toContain('>Retry<');
+
+    const failedMarkup = renderToStaticMarkup(
+      createElement(ReplyDialog, {
+        ...baseReplyProps,
+        replyStatus: 'failed',
+        error: 'Something went wrong.',
+      }),
+    );
+    expect(failedMarkup).toContain('>Failed<');
+    expect(failedMarkup).toContain('>Retry<');
+    expect(failedMarkup).toContain('Apply matching answers only');
+
+    const timedOutMarkup = renderToStaticMarkup(
+      createElement(ReplyDialog, {
+        ...baseReplyProps,
+        replyStatus: 'timed-out',
+        error: 'Timed out waiting for response.',
+      }),
+    );
+    expect(timedOutMarkup).toContain('>Timed out<');
+
+    const rateLimitedMarkup = renderToStaticMarkup(
+      createElement(ReplyDialog, {
+        ...baseReplyProps,
+        replyStatus: 'rate-limited',
+        rateLimited: true,
+        error: 'Rate limit reached.',
+      }),
+    );
+    expect(rateLimitedMarkup).toContain('>Rate limit reached<');
+  });
+
+  it('renders Dashboard search, newest/oldest sort, subtitles, Details & Download gating, and overflow menu items', async () => {
+    const { DashboardListView } = await import('../dashboard/DashboardPage');
+
+    const sharedFields = {
+      user_id: 'u1',
+      masked_request: 'Need project',
+      masked_replies: [],
+      agreed_items: [],
+      scope_changes: [],
+      item_changes: {},
+      draft_answers: {},
+      other_drafts: {},
+      manual_notes: '',
+      manual_fallback: false,
+      mask_amounts: false,
+    };
+
+    const olderPendingBrief = {
+      ...sharedFields,
+      id: 'brief-older',
+      title: 'Bakery app',
+      project_type: 'app' as const,
+      extract_response: {
+        projectType: 'app' as const,
+        items: [
+          { id: 'f1', category: 'feature' as const, field: 'platform', text: 'iOS app', quote: 'iOS app', unclear: false },
+        ],
+      },
+      audit_items: [
+        { id: 'platform', field: 'platform', title: 'Platform', label: 'Confirmed' as const, value: 'iOS app', source: 'request' as const },
+        { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear' as const, value: 'Quickly', source: 'request' as const },
+      ],
+      questions: [
+        { id: 'timeline', fieldId: 'timeline', text: 'When?', options: ['2 weeks'], tier: 'must' as const },
+      ],
+      created_at: '2026-12-01T10:00:00.000Z',
+      updated_at: '2026-12-01T10:00:00.000Z',
+    };
+
+    const newerReadyBrief = {
+      ...sharedFields,
+      id: 'brief-newer',
+      title: 'Coffee roaster site',
+      project_type: 'website' as const,
+      extract_response: {
+        projectType: 'website' as const,
+        items: [
+          { id: 'w1', category: 'deliverable' as const, field: 'website', text: 'Storefront', quote: 'storefront', unclear: false },
+          { id: 'w2', category: 'feature' as const, field: 'payments', text: 'Stripe checkout', quote: 'Stripe', unclear: false },
+        ],
+      },
+      audit_items: [
+        { id: 'website', field: 'website', title: 'Website', label: 'Confirmed' as const, value: 'Storefront', source: 'request' as const },
+        { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Confirmed' as const, value: '2026-12-25', source: 'user' as const },
+      ],
+      questions: [
+        { id: 'timeline', fieldId: 'timeline', text: 'When?', options: ['2 weeks'], tier: 'must' as const, answer: '2026-12-25' },
+      ],
+      created_at: '2026-12-10T10:00:00.000Z',
+      updated_at: '2026-12-10T10:00:00.000Z',
+    };
+
+    const commonProps = {
+      briefs: [olderPendingBrief, newerReadyBrief],
+      loading: false,
+      error: '',
+      confirmDeleteId: null,
+      deletingId: null,
+      userId: 'u1',
+      onRetry: () => {},
+      onNewBrief: () => {},
+      onDetails: () => {},
+      onContinue: () => {},
+      onRequestDelete: () => {},
+      onCancelDelete: () => {},
+      onConfirmDelete: () => {},
+    };
+
+    // Newest first + open overflow menu on first item
+    const newestMarkup = renderToStaticMarkup(
+      createElement(DashboardListView, {
+        ...commonProps,
+        initialSortOrder: 'newest',
+        defaultOpenMenuId: 'brief-newer',
+      }),
+    );
+    expect(newestMarkup.indexOf('Coffee roaster site')).toBeLessThan(newestMarkup.indexOf('Bakery app'));
+    expect(newestMarkup).toContain('Website · Storefront, Stripe checkout · Deadline: 2026-12-25');
+    expect(newestMarkup).toContain('App · iOS app · No confirmed deadline');
+    expect(newestMarkup).toContain('>Details<');
+    expect(newestMarkup).toContain('>Download<');
+    expect(newestMarkup).toContain('>Continue<');
+    expect(newestMarkup).toContain('>Delete<');
+    // Only the pending row's Download button should be disabled
+    expect(newestMarkup.match(/disabled=""[^>]*title="Disabled while questions or deadline are pending"/g)?.length ?? 0).toBe(1);
+
+    // Oldest first
+    const oldestMarkup = renderToStaticMarkup(
+      createElement(DashboardListView, {
+        ...commonProps,
+        initialSortOrder: 'oldest',
+      }),
+    );
+    expect(oldestMarkup.indexOf('Bakery app')).toBeLessThan(oldestMarkup.indexOf('Coffee roaster site'));
+
+    // Search filters rows
+    const filteredMarkup = renderToStaticMarkup(
+      createElement(DashboardListView, {
+        ...commonProps,
+        initialSearchQuery: 'roaster',
+      }),
+    );
+    expect(filteredMarkup).toContain('Coffee roaster site');
+    expect(filteredMarkup).not.toContain('Bakery app');
+  });
+
+  it('renders deadline date picker, Client confirmed this button, disabled TODO status on Screen 2, DetailsPage, TodoPage, and green floating CTA', () => {
+    const timelineQuestion: Question = {
+      id: 'timeline',
+      fieldId: 'timeline',
+      text: 'When do you need this?',
+      options: ['Within 1 week (rush pricing)', '2-3 weeks', 'About a month'],
+      tier: 'must',
+    };
+    const budgetQuestion: Question = {
+      id: 'budget',
+      fieldId: 'budget',
+      text: 'What is your budget?',
+      options: ['A fixed amount', 'A range', 'Not sure yet'],
+      tier: 'must',
+    };
+
+    const sharedProps = {
+      rawText: 'Need a cafe website quickly.',
+      isSampleMode: false,
+      manualFallback: false,
+      includeQuotesWhenCopying: false,
+      visibleAuditItems: [
+        { id: 'website', field: 'website', title: 'Website', label: 'Confirmed' as const, value: 'Cafe website', source: 'request' as const },
+        { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear' as const, value: 'Quickly', source: 'request' as const },
+        { id: 'content', field: 'content', title: 'Text and images', label: 'Assumed' as const, value: 'Client provides all text and photos', source: 'user' as const },
+      ],
+      pendingQuestions: [timelineQuestion, budgetQuestion],
+      itemChanges: {},
+      tokenMap: {},
+      otherDrafts: {},
+      readinessResult: { score: 50, settled: 1, total: 2, blockers: [] },
+      flags: [],
+      extractResponse: { projectType: 'website' as const, items: [] },
+      scopeChanges: [],
+      briefCopied: false,
+      questionsCopied: false,
+      copyError: '',
+      replyButtonRef: { current: null },
+      deadlineConfirmed: false,
+      onStartOver: () => {},
+      onToggleIncludeQuotesWhenCopying: () => {},
+      onCopyBrief: () => {},
+      onCopyQuestions: () => {},
+      onSelectDraftAnswer: () => {},
+      onChangeOtherDraft: () => {},
+      onConfirmQuestion: () => {},
+      onUseAssumption: () => {},
+      onOpenReply: () => {},
+      onViewDetails: () => {},
+      onViewTodo: () => {},
+    };
+
+    // Selecting "Not sure" or "Quickly" keeps Client confirmed this disabled
+    const notConfirmedMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...sharedProps,
+        draftAnswers: { timeline: 'Not sure', budget: 'Not sure yet' },
+      }),
+    );
+    expect(notConfirmedMarkup).toContain('type="date"');
+    expect(notConfirmedMarkup).toContain('Client confirmed this');
+    expect(notConfirmedMarkup).not.toContain('Use assumption:');
+    expect(notConfirmedMarkup).toContain('Disabled until 2 questions &amp; deadline confirmed');
+    // Both Client confirmed this buttons and TODO & floating CTA are disabled
+    const disabledCount = notConfirmedMarkup.match(/Client confirmed this/g)?.length ?? 0;
+    expect(disabledCount).toBe(2);
+
+    // Selecting a concrete date enables Client confirmed this
+    const dateSelectedMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...sharedProps,
+        draftAnswers: { timeline: '2026-12-20', budget: 'Not sure yet' },
+      }),
+    );
+    expect(dateSelectedMarkup).toContain('value="2026-12-20"');
+    expect(dateSelectedMarkup).toContain('When do you need this? (required)');
+
+    // DetailsPage layout: Analysis back button, Project description first, Analysis breakdown, Original message last, View TODO CTA
+    const detailsMarkup = renderToStaticMarkup(
+      createElement(DetailsPage, {
+        rawText: 'Need a cafe website by December 20.',
+        visibleAuditItems: [
+          { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe website', source: 'request' },
+          { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Confirmed', value: '2026-12-20', source: 'user' },
+          { id: 'content', field: 'content', title: 'Text and images', label: 'Assumed', value: 'Client provides all text and photos', source: 'user' },
+        ],
+        tokenMap: {},
+        readinessResult: { score: 100, settled: 2, total: 2, blockers: [] },
+        flags: [],
+        extractResponse: { projectType: 'website', items: [] },
+        scopeChanges: [],
+        onBackToAnalysis: () => {},
+        onViewTodo: () => {},
+      }),
+    );
+    expect(detailsMarkup).toContain('>Analysis<');
+    expect(detailsMarkup).toContain('Project description');
+    expect(detailsMarkup).toContain('Assumed');
+    expect(detailsMarkup).toContain('Original message');
+    expect(detailsMarkup).toContain('>View TODO<');
+    expect(detailsMarkup.indexOf('Project description')).toBeLessThan(detailsMarkup.indexOf('Analysis breakdown'));
+    expect(detailsMarkup.indexOf('Analysis breakdown')).toBeLessThan(detailsMarkup.indexOf('Original message'));
+
+    // Locked TodoPage while questions are pending
+    const lockedTodoMarkup = renderToStaticMarkup(
+      createElement(TodoPage, {
+        title: 'Cafe website',
+        description: 'Website project: Cafe website.',
+        deadline: '',
+        tasks: [],
+        assumedItems: [],
+        pendingCount: 2,
+        deadlineConfirmed: false,
+        onBackToAnalysis: () => {},
+        onToggleTask: () => {},
+        onEditTask: () => {},
+        onAddTask: () => {},
+        onRemoveTask: () => {},
+        onMoveTask: () => {},
+      }),
+    );
+    expect(lockedTodoMarkup).toContain('TODO locked');
+    expect(lockedTodoMarkup).toContain('TODO is disabled while 2 questions are pending (a confirmed deadline is required).');
+    expect(lockedTodoMarkup).toContain('>Analysis<');
+    expect(lockedTodoMarkup).toContain('>Download<');
+
+    // Unlocked TodoPage with confirmed tasks, Assumed items separately, privacy warning, and controls
+    const unlockedTodoMarkup = renderToStaticMarkup(
+      createElement(TodoPage, {
+        title: 'Cafe website',
+        description: 'Website project: Cafe website.',
+        deadline: '2026-12-20',
+        tasks: [
+          { id: 't1', text: 'Build website: Cafe website', done: false },
+          { id: 't2', text: 'Deliver by confirmed deadline: 2026-12-20', done: true },
+        ],
+        assumedItems: [{ id: 'content', title: 'Text and images', value: 'Client provides all text and photos' }],
+        pendingCount: 0,
+        deadlineConfirmed: true,
+        onBackToAnalysis: () => {},
+        onToggleTask: () => {},
+        onEditTask: () => {},
+        onAddTask: () => {},
+        onRemoveTask: () => {},
+        onMoveTask: () => {},
+      }),
+    );
+    expect(unlockedTodoMarkup).toContain('1 of 2 done');
+    expect(unlockedTodoMarkup).toContain('2026-12-20');
+    expect(unlockedTodoMarkup).toContain('Build website: Cafe website');
+    expect(unlockedTodoMarkup).toContain('Add task');
+    expect(unlockedTodoMarkup).toContain('Assumed');
+    expect(unlockedTodoMarkup).toContain('Client provides all text and photos');
+    expect(unlockedTodoMarkup).toContain('This file contains real names and numbers from this browser.');
+    expect(unlockedTodoMarkup).toContain('>Download<');
+
+    // Floating CTA remains green even when disabled
+    const css = readFileSync('src/index.css', 'utf8');
+    const disabledRuleMatch = css.match(/\.floating-cta:disabled\s*\{[^}]*\}/);
+    expect(disabledRuleMatch?.[0]).toContain('background: var(--green);');
+    expect(disabledRuleMatch?.[0]).not.toContain('var(--brown)');
   });
 });

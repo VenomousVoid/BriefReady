@@ -1,5 +1,6 @@
 import type { ItemChangeTag } from '../../features/app/clientMessage';
 import { mask } from '../../features/dhruv/privacyAdapter';
+import type { TodoTask } from '../brief/buildPlan';
 import type { ScopeDiffItem } from '../logic/scopeDiff';
 import type { AuditItem, ExtractResponse, ProjectType, Question } from '../../types';
 import { serializeTokenMap } from './tokenMapStorage';
@@ -22,6 +23,8 @@ export interface SavedBriefPayload {
   manual_notes: string;
   manual_fallback: boolean;
   mask_amounts: boolean;
+  todo_tasks?: TodoTask[] | null;
+  dismissed_todo_source_ids?: string[];
 }
 
 export interface SavedBriefRecord extends SavedBriefPayload {
@@ -47,6 +50,8 @@ export interface BuildBriefSaveInput {
   maskAmounts: boolean;
   customValues: string[];
   tokenMap: Record<string, string>;
+  todoTasks?: TodoTask[] | null;
+  dismissedTodoSourceIds?: string[];
 }
 
 export function extractTokensFromValue(input: unknown): string[] {
@@ -283,6 +288,7 @@ export function buildBriefSavePayload(
     input.draftAnswers,
     input.otherDrafts,
     input.manualNotes,
+    input.todoTasks,
   ]);
 
   const remask = (text: string) =>
@@ -332,6 +338,17 @@ export function buildBriefSavePayload(
   );
   const manualNotes = remask(input.manualNotes);
   const title = remask(deriveBriefTitle(maskedRequest, extractResponse, auditItems));
+  const todoTasks: TodoTask[] | null = Array.isArray(input.todoTasks)
+    ? input.todoTasks.map((task) => ({
+        id: task.id,
+        ...(task.sourceItemId ? { sourceItemId: task.sourceItemId } : {}),
+        text: remask(task.text),
+        done: Boolean(task.done),
+      }))
+    : null;
+  const dismissedTodoSourceIds = Array.isArray(input.dismissedTodoSourceIds)
+    ? [...input.dismissedTodoSourceIds]
+    : [];
 
   return {
     payload: {
@@ -350,6 +367,8 @@ export function buildBriefSavePayload(
       manual_notes: manualNotes,
       manual_fallback: input.manualFallback,
       mask_amounts: input.maskAmounts,
+      todo_tasks: todoTasks,
+      dismissed_todo_source_ids: dismissedTodoSourceIds,
     },
     tokenMap: workingTokenMap,
   };

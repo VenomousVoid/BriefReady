@@ -97,6 +97,20 @@ describe('buildBriefSavePayload', () => {
       maskAmounts: false,
       customValues: ['Sunrise Cafe'],
       tokenMap: replyMask.tokenMap,
+      todoTasks: [
+        {
+          id: 'todo-website-1',
+          sourceItemId: 'website',
+          text: 'Call Priya Sharma at Sunrise Cafe on 9876543210',
+          done: true,
+        },
+        {
+          id: 'todo-custom-2',
+          text: 'Send invoice to billing@sunrisecafe.in',
+          done: false,
+        },
+      ],
+      dismissedTodoSourceIds: ['pages'],
     });
 
     const serialized = JSON.stringify(payload);
@@ -111,6 +125,7 @@ describe('buildBriefSavePayload', () => {
       'Rohit Verma',
       '9988776655',
       'finance@sunrisecafe.in',
+      'billing@sunrisecafe.in',
       '9111222333',
     ]) {
       expect(serialized).not.toContain(secret);
@@ -135,8 +150,25 @@ describe('buildBriefSavePayload', () => {
     expect(payload.manual_notes).toContain('[[PHONE_1]]');
     expect(payload.manual_notes).toContain('[[PHONE_3]]');
 
+    // TODO edits are persisted re-masked along with dismissed source ids
+    expect(payload.todo_tasks).toEqual([
+      {
+        id: 'todo-website-1',
+        sourceItemId: 'website',
+        text: 'Call [[PERSON_1]] at [[CUSTOM_1]] on [[PHONE_1]]',
+        done: true,
+      },
+      {
+        id: 'todo-custom-2',
+        text: 'Send invoice to [[EMAIL_3]]',
+        done: false,
+      },
+    ]);
+    expect(payload.dismissed_todo_source_ids).toEqual(['pages']);
+
     // Newly discovered tokens in free text are returned for local browser storage
     expect(tokenMap['[[EMAIL_2]]']).toBe('finance@sunrisecafe.in');
+    expect(tokenMap['[[EMAIL_3]]']).toBe('billing@sunrisecafe.in');
     expect(tokenMap['[[PHONE_3]]']).toBe('9111222333');
   });
 

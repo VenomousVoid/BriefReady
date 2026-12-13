@@ -1,5 +1,6 @@
 import type { ExtractResponse, AuditItem } from '../../types';
 import { CHECKLISTS } from './checklists';
+import { hasConfirmedDateOrDuration } from './deadline';
 import { isDeferredItem, normalizeExtractedResponse } from './itemClassification';
 import { matchVague } from './vagueWords';
 
@@ -20,7 +21,12 @@ export function audit(response: ExtractResponse): AuditItem[] {
     }
 
     const isVague = matchVague(item.text + ' ' + item.quote) !== undefined;
-    const label = deferred || item.unclear || isVague ? 'Unclear' : 'Confirmed';
+    const missingTimelinePrecision =
+      item.field === 'timeline' &&
+      !hasConfirmedDateOrDuration(`${item.text} ${item.quote}`);
+    const label = deferred || item.unclear || isVague || missingTimelinePrecision
+      ? 'Unclear'
+      : 'Confirmed';
 
     const field = checklist.find((f) => f.id === item.field);
     const title = field ? field.title : item.text;
