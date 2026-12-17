@@ -1,6 +1,18 @@
 import { supabase } from '../supabase/client';
 import type { SavedBriefPayload, SavedBriefRecord } from './briefPayload';
 import { deleteBriefTokenMap, saveBriefTokenMap } from './tokenMapStorage';
+import { validateBriefVersions } from './scopeHistory';
+
+function validateRecordVersions(record: Record<string, unknown>): SavedBriefRecord {
+  if (record.versions !== undefined && !Array.isArray(record.versions)) {
+    throw new Error('Saved scope history has an invalid format.');
+  }
+  const versions = validateBriefVersions(record.versions ?? []);
+  if (Array.isArray(record.versions) && versions.length !== record.versions.length) {
+    throw new Error('Saved scope history is invalid. Please refresh or contact the project owner.');
+  }
+  return { ...record, versions } as unknown as SavedBriefRecord;
+}
 
 export async function listUserBriefs(userId: string): Promise<SavedBriefRecord[]> {
   if (!supabase) {
@@ -17,7 +29,7 @@ export async function listUserBriefs(userId: string): Promise<SavedBriefRecord[]
     throw new Error(error.message || 'Could not load saved briefs.');
   }
 
-  return (data ?? []) as SavedBriefRecord[];
+  return (data ?? []).map((record: Record<string, unknown>) => validateRecordVersions(record));
 }
 
 export async function saveUserBrief(
@@ -44,7 +56,7 @@ export async function saveUserBrief(
     }
 
     if (data) {
-      const record = data as SavedBriefRecord;
+      const record = validateRecordVersions(data as Record<string, unknown>);
       saveBriefTokenMap(userId, record.id, tokenMap);
       return record;
     }
@@ -63,7 +75,7 @@ export async function saveUserBrief(
     throw new Error(error?.message || 'Could not save brief.');
   }
 
-  const record = data as SavedBriefRecord;
+  const record = validateRecordVersions(data as Record<string, unknown>);
   saveBriefTokenMap(userId, record.id, tokenMap);
   return record;
 }

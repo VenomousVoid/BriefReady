@@ -13,6 +13,7 @@ create table if not exists public.briefs (
   questions jsonb not null default '[]'::jsonb,
   agreed_items jsonb not null default '[]'::jsonb,
   scope_changes jsonb not null default '[]'::jsonb,
+  versions jsonb not null default '[]'::jsonb,
   item_changes jsonb not null default '{}'::jsonb,
   draft_answers jsonb not null default '{}'::jsonb,
   other_drafts jsonb not null default '{}'::jsonb,
@@ -24,6 +25,9 @@ create table if not exists public.briefs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.briefs
+  add column if not exists versions jsonb not null default '[]'::jsonb;
 
 create index if not exists briefs_user_updated_idx
   on public.briefs (user_id, updated_at desc);

@@ -29,6 +29,7 @@ import {
   findMissingTokens,
 } from '../../lib/briefs/briefPayload';
 import { saveUserBrief } from '../../lib/briefs/briefRepository';
+import { createBriefVersion, versionItemToAuditItem } from '../../lib/briefs/scopeHistory';
 import { audit } from '../../lib/logic/audit';
 import { hasConfirmedDateOrDuration } from '../../lib/logic/deadline';
 import { findFlags } from '../../lib/logic/flags';
@@ -72,6 +73,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setExtractResponse,
     auditItems,
     setAuditItems,
+    versions,
+    setVersions,
     questions,
     setQuestions,
     maskAmounts,
@@ -325,6 +328,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setMaskResult(sampleMask);
     setExtractResponse(sampleResponse);
     setAuditItems(sampleItems);
+    setVersions([createBriefVersion('sample-brief', sampleItems, sampleResponse, 1, 'initial')]);
     setQuestions(sampleQuestions);
     setAgreedItems(sampleItems);
     setScopeChanges([]);
@@ -421,6 +425,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setRawText(value);
     setSampleMode(false);
     setAgreedItems([]);
+    setVersions([]);
     setScopeChanges([]);
     setItemChanges({});
     setSubmittedTokenMap(null);
@@ -506,6 +511,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setRequestRateLimited(false);
     setExtractResponse(null);
     setAuditItems([]);
+    setVersions([]);
     setQuestions([]);
     setManualFallback(false);
     setItemChanges({});
@@ -534,6 +540,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       }
       setExtractResponse(result.extractResponse);
       setAuditItems(result.auditItems);
+      setVersions([createBriefVersion(crypto.randomUUID(), result.auditItems, result.extractResponse, 1, 'initial')]);
       setQuestions(result.questions);
       setAgreedItems(result.auditItems);
       setScopeChanges([]);
@@ -568,6 +575,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     const items = [...checklistItems, ...noteItems];
     setExtractResponse({ projectType: 'generic', items: [] });
     setAuditItems(items);
+    setVersions([createBriefVersion(crypto.randomUUID(), items, { projectType: 'generic', items: [] }, 1, 'initial')]);
     setQuestions(buildQuestions(items));
     setAgreedItems(items);
     setScopeChanges([]);
@@ -841,6 +849,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         setMissingTokenMap(nextMissing.length > 0);
         setItemChanges(computeItemChanges(auditItems, parsed.updatedItems));
         setAuditItems(parsed.updatedItems);
+        setVersions((current) => {
+          const history = current.length ? current : [createBriefVersion(crypto.randomUUID(), auditItems, extractResponse, 1, 'initial')];
+          return [...history, createBriefVersion(history[0].briefId, parsed.updatedItems, extractResponse, history.length + 1, 'reply', history[history.length - 1])];
+        });
         setQuestions((current) => current.map((question) =>
           parsed.answeredQuestions.find((answer) => answer.id === question.id) ?? question
         ));
@@ -893,6 +905,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       setMissingTokenMap(nextMissing.length > 0);
       setItemChanges(changes);
       setAuditItems(merged.updatedItems);
+      setVersions((current) => {
+        const history = current.length ? current : [createBriefVersion(crypto.randomUUID(), auditItems, extractResponse, 1, 'initial')];
+        return [...history, createBriefVersion(history[0].briefId, merged.updatedItems, result.extractResponse, history.length + 1, 'reply', history[history.length - 1])];
+      });
       setQuestions((current) => current.map((question) =>
         answeredById.get(question.id) ?? question
       ));
@@ -931,6 +947,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         maskedReplies,
         extractResponse,
         auditItems,
+        versions,
         questions,
         agreedItems,
         scopeChanges,
@@ -956,6 +973,18 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     } finally {
       setSavingBrief(false);
     }
+  }
+
+  function markVersionAgreed(versionId: string) {
+    const target = versions.find((version) => version.id === versionId);
+    if (!target) return;
+    const agreedAt = new Date().toISOString();
+    setVersions((current) => current.map((version) => ({
+      ...version,
+      agreed: version.id === versionId,
+      ...(version.id === versionId ? { agreedAt } : { agreedAt: undefined }),
+    })));
+    setAgreedItems(target.items.map(versionItemToAuditItem));
   }
 
   function handleSignInToSave() {
@@ -1093,6 +1122,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             flags={flags}
             extractResponse={extractResponse}
             scopeChanges={scopeChanges}
+            versions={versions}
+            onMarkAgreed={markVersionAgreed}
             onBackToAnalysis={() => setActiveView('review')}
             onViewTodo={() => setActiveView('todo')}
             onUndoAssumption={undoAssumption}

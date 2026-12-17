@@ -4,6 +4,7 @@ import type { TodoTask } from '../brief/buildPlan';
 import type { ScopeDiffItem } from '../logic/scopeDiff';
 import type { AuditItem, ExtractResponse, ProjectType, Question } from '../../types';
 import { serializeTokenMap } from './tokenMapStorage';
+import { BriefVersionSchema, type BriefVersion } from '../../types/contracts';
 
 const TOKEN_FIND_RE = /\[\[[A-Z_]+_\d+\]\]/g;
 
@@ -14,6 +15,7 @@ export interface SavedBriefPayload {
   masked_replies: string[];
   extract_response: ExtractResponse;
   audit_items: AuditItem[];
+  versions?: BriefVersion[];
   questions: Question[];
   agreed_items: AuditItem[];
   scope_changes: ScopeDiffItem[];
@@ -39,6 +41,7 @@ export interface BuildBriefSaveInput {
   maskedReplies: string[];
   extractResponse: ExtractResponse;
   auditItems: AuditItem[];
+  versions?: BriefVersion[];
   questions: Question[];
   agreedItems: AuditItem[];
   scopeChanges: ScopeDiffItem[];
@@ -293,6 +296,7 @@ export function buildBriefSavePayload(
     input.maskedReplies,
     input.extractResponse,
     input.auditItems,
+    input.versions ?? [],
     input.questions,
     input.agreedItems,
     input.scopeChanges,
@@ -318,6 +322,14 @@ export function buildBriefSavePayload(
   const auditItems = input.auditItems.map((item) =>
     reMaskAuditItem(item, input.maskAmounts, input.customValues, workingTokenMap, existingTokens),
   );
+  const versions = (input.versions ?? []).map((version) => BriefVersionSchema.parse({
+    ...version,
+    items: version.items.map((item) => ({
+      ...item,
+      text: remask(item.text),
+      quote: remask(item.quote),
+    })),
+  }));
   const agreedItems = input.agreedItems.map((item) =>
     reMaskAuditItem(item, input.maskAmounts, input.customValues, workingTokenMap, existingTokens),
   );
@@ -369,6 +381,7 @@ export function buildBriefSavePayload(
       masked_replies: maskedReplies,
       extract_response: extractResponse,
       audit_items: auditItems,
+      versions,
       questions,
       agreed_items: agreedItems,
       scope_changes: scopeChanges,

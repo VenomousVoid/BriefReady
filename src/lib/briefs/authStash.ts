@@ -3,6 +3,8 @@ import type { TodoTask } from '../brief/buildPlan';
 import type { ScopeDiffItem } from '../logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
 import { serializeTokenMap } from './tokenMapStorage';
+import { validateBriefVersions } from './scopeHistory';
+import type { BriefVersion } from '../../types/contracts';
 
 export const PENDING_AUTH_STORAGE_KEY = 'briefready:pending-auth-state:v1';
 const MAX_STASH_AGE_MS = 2 * 60 * 60 * 1000;
@@ -19,6 +21,7 @@ export interface PendingAuthState {
   sampleMode: boolean;
   extractResponse: ExtractResponse | null;
   auditItems: AuditItem[];
+  versions?: BriefVersion[];
   agreedItems: AuditItem[];
   questions: Question[];
   scopeChanges: ScopeDiffItem[];
@@ -81,7 +84,7 @@ export function peekPendingAuthState(): PendingAuthState | null {
     ) {
       return null;
     }
-    return parsed as PendingAuthState;
+    return { ...parsed, versions: validateBriefVersions(parsed.versions) } as PendingAuthState;
   } catch {
     return null;
   }

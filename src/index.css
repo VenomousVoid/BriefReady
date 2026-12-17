@@ -1665,3 +1665,16 @@ select {
     bottom: 1rem;
   }
 }
+.details-version-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.details-page blockquote {
+  margin: 0.35rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border, #d9cbb8);
+  color: var(--muted-text, #6b4a32);
+}
