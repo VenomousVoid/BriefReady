@@ -24,7 +24,10 @@
     "expectedPhones": ["९८७६५४३२१०"],
     "expectedEmails": [],
     "expectedItems": [
-      { "category": "deliverable", "quote": "अपने स्कूल के लिए एक वेबसाइट चाहिए" },
+      {
+        "category": "deliverable",
+        "quote": "अपने स्कूल के लिए एक वेबसाइट चाहिए"
+      },
       { "category": "feature", "quote": "फोटो गैलरी" },
       { "category": "feature", "quote": "कॉन्टैक्ट फॉर्म" },
       { "category": "date", "quote": "अगले महीने तक चाहिए" }
@@ -41,7 +44,10 @@
     "expectedEmails": ["sneha.bakery@example.in"],
     "expectedItems": [
       { "category": "deliverable", "quote": "logo banwana hai for my bakery" },
-      { "category": "constraint", "quote": "colours dark aur premium type chahiye" },
+      {
+        "category": "constraint",
+        "quote": "colours dark aur premium type chahiye"
+      },
       { "category": "constraint", "quote": "3 revisions tak theek hai" },
       { "category": "constraint", "quote": "Budget 50 hazaar tak hai" },
       { "category": "date", "quote": "15 jan tak final chahiye" }
@@ -57,12 +63,22 @@
     "expectedPhones": ["98111-22334"],
     "expectedEmails": [],
     "expectedItems": [
-      { "category": "deliverable", "quote": "salon ke liye booking app banwana hai" },
+      {
+        "category": "deliverable",
+        "quote": "salon ke liye booking app banwana hai"
+      },
       { "category": "feature", "quote": "instagram feed wagairah bhi chahiye" },
-      { "category": "constraint", "quote": "sundar sa aur modern type design rakhna" },
+      {
+        "category": "constraint",
+        "quote": "sundar sa aur modern type design rakhna"
+      },
       { "category": "constraint", "quote": "budget ki tension nahi hai" }
     ],
-    "expectedVagueTerms": ["sundar sa", "modern type", "budget ki tension nahi"],
+    "expectedVagueTerms": [
+      "sundar sa",
+      "modern type",
+      "budget ki tension nahi"
+    ],
     "expectedDate": null
   },
   {
@@ -73,7 +89,10 @@
     "expectedPhones": [],
     "expectedEmails": ["sanjay.verma@example.org"],
     "expectedItems": [
-      { "category": "deliverable", "quote": "मेरी दुकान के लिए एक ऑनलाइन स्टोर बनवाना है" },
+      {
+        "category": "deliverable",
+        "quote": "मेरी दुकान के लिए एक ऑनलाइन स्टोर बनवाना है"
+      },
       { "category": "constraint", "quote": "एकदम मॉडर्न" },
       { "category": "constraint", "quote": "सिंपल रखना" },
       { "category": "date", "quote": "अभी के अभी" },
@@ -90,13 +109,484 @@
     "expectedPhones": ["+91 99887 76655"],
     "expectedEmails": [],
     "expectedItems": [
-      { "category": "deliverable", "quote": "Clinic ke liye ek website chahiye" },
-      { "category": "feature", "quote": "appointment booking and doctor profile pages" },
+      {
+        "category": "deliverable",
+        "quote": "Clinic ke liye ek website chahiye"
+      },
+      {
+        "category": "feature",
+        "quote": "appointment booking and doctor profile pages"
+      },
       { "category": "constraint", "quote": "Design clean sa rakhna" },
-      { "category": "constraint", "quote": "unlimited changes allowed hone chahiye" },
+      {
+        "category": "constraint",
+        "quote": "unlimited changes allowed hone chahiye"
+      },
       { "category": "date", "quote": "Agle hafte tak launch chahiye" }
     ],
     "expectedVagueTerms": ["clean sa"],
     "expectedDate": "agle hafte"
+  },
+  {
+    "id": "hinglish-07",
+    "text": "hello bhaiya, mera naam tarun hai aur main gym chalata hoon. gym ke liye ek website chahiye jisme membership plans aur trainer ki photos ho. jldi chahiye yaar, 10 din mein. tarun se hi baat karna 9812345670 pe",
+    "script": "roman",
+    "expectedNames": ["tarun"],
+    "expectedPhones": ["9812345670"],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "deliverable", "quote": "gym ke liye ek website chahiye" },
+      {
+        "category": "feature",
+        "quote": "membership plans aur trainer ki photos ho"
+      },
+      { "category": "date", "quote": "10 din mein" }
+    ],
+    "expectedVagueTerms": ["jldi"],
+    "expectedDate": "10 din mein"
+  },
+  {
+    "id": "hinglish-08",
+    "text": "sunny weather jaisa bright aur cheerful design chahiye mere travel blog ke liye. sagar jaisa blue color rakhna. blog posts aur ek about page chahiye bas. koi deadline nahi hai, aaram se kar lo.",
+    "script": "roman",
+    "expectedNames": [],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "design chahiye mere travel blog ke liye"
+      },
+      {
+        "category": "constraint",
+        "quote": "bright aur cheerful design chahiye"
+      },
+      { "category": "constraint", "quote": "sagar jaisa blue color rakhna" },
+      {
+        "category": "feature",
+        "quote": "blog posts aur ek about page chahiye"
+      },
+      { "category": "date", "quote": "koi deadline nahi hai" }
+    ],
+    "expectedVagueTerms": ["bright aur cheerful", "aaram se kar lo"],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-09",
+    "text": "नमस्ते भैया, मैं प्रिया गुप्ता बोल रही हूँ। मेरे कोचिंग सेंटर के लिए एक मोबाइल ऐप चाहिए जिसमें टेस्ट सीरीज़ और रिजल्ट दिखें। डिज़ाइन सुंदर सा होना चाहिए। एक महीने में तैयार चाहिए। मेरा नंबर ९८२३४ ५६७८९ है।",
+    "script": "devanagari",
+    "expectedNames": ["प्रिया गुप्ता"],
+    "expectedPhones": ["९८२३४ ५६७८९"],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "मेरे कोचिंग सेंटर के लिए एक मोबाइल ऐप चाहिए"
+      },
+      { "category": "feature", "quote": "टेस्ट सीरीज़ और रिजल्ट दिखें" },
+      { "category": "constraint", "quote": "डिज़ाइन सुंदर सा होना चाहिए" },
+      { "category": "date", "quote": "एक महीने में तैयार चाहिए" }
+    ],
+    "expectedVagueTerms": ["सुंदर सा"],
+    "expectedDate": "ek mahine mein"
+  },
+  {
+    "id": "hinglish-10",
+    "text": "Hello, main Rajesh Kumar bol raha hoon. mujhe apni transport company ke liye ek tracking dashboard chahiye. features: truck location, driver ka naam, aur daily report. Design simple rakhna. 20 December tak chahiye. rajesh.transport@example.com pe bhejna.",
+    "script": "mixed",
+    "expectedNames": ["Rajesh Kumar"],
+    "expectedPhones": [],
+    "expectedEmails": ["rajesh.transport@example.com"],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "apni transport company ke liye ek tracking dashboard chahiye"
+      },
+      {
+        "category": "feature",
+        "quote": "truck location, driver ka naam, aur daily report"
+      },
+      { "category": "constraint", "quote": "Design simple rakhna" },
+      { "category": "date", "quote": "20 December tak chahiye" }
+    ],
+    "expectedVagueTerms": ["simple"],
+    "expectedDate": "20 December"
+  },
+  {
+    "id": "hinglish-11",
+    "text": "sir mera naam jashanpreet hai. shaadi ke liye invitation website banani hai, jisme rsvp form aur venue ka map ho. thoda royal sa look chahiye. shaadi 5 february ko hai isliye uske pehle chahiye.",
+    "script": "roman",
+    "expectedNames": ["jashanpreet"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "shaadi ke liye invitation website banani hai"
+      },
+      { "category": "feature", "quote": "rsvp form aur venue ka map ho" },
+      { "category": "constraint", "quote": "thoda royal sa look chahiye" },
+      { "category": "date", "quote": "5 february ko hai" }
+    ],
+    "expectedVagueTerms": ["royal sa"],
+    "expectedDate": "5 february"
+  },
+  {
+    "id": "hinglish-12",
+    "text": "Aditya ne bola tha ki aap logo banate ho. mere restaurant ka logo chahiye, aditya ko pasand aaya tha aapka kaam. logo me green aur gold color ho. 2 din mein bhej do. 9001122334",
+    "script": "roman",
+    "expectedNames": ["Aditya"],
+    "expectedPhones": ["9001122334"],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "deliverable", "quote": "mere restaurant ka logo chahiye" },
+      { "category": "constraint", "quote": "logo me green aur gold color ho" },
+      { "category": "date", "quote": "2 din mein bhej do" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": "2 din mein"
+  },
+  {
+    "id": "hinglish-13",
+    "text": "मुझे अपने स्टार्टअप के लिए वेबसाइट बनवानी है। होम पेज, प्रोडक्ट पेज वगैरह सब कुछ चाहिए। जैसा बड़ी कंपनियों की वेबसाइट होती है वैसा ही बनाना, लेकिन सस्ता। जल्दी चाहिए।",
+    "script": "devanagari",
+    "expectedNames": [],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "अपने स्टार्टअप के लिए वेबसाइट बनवानी है"
+      },
+      {
+        "category": "feature",
+        "quote": "होम पेज, प्रोडक्ट पेज वगैरह सब कुछ चाहिए"
+      },
+      {
+        "category": "constraint",
+        "quote": "जैसा बड़ी कंपनियों की वेबसाइट होती है वैसा ही बनाना"
+      },
+      { "category": "constraint", "quote": "लेकिन सस्ता" },
+      { "category": "date", "quote": "जल्दी चाहिए" }
+    ],
+    "expectedVagueTerms": ["वगैरह", "सस्ता", "जल्दी"],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-14",
+    "text": "haan ji, option B theek hai. deadline 25 tak rakhiye. budget 55 hazaar tak hai. payment 50% advance dunga, baaki delivery pe. mujhe Neha se confirm karna padega, woh decide karti hai.",
+    "script": "roman",
+    "expectedNames": ["Neha"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "date", "quote": "deadline 25 tak rakhiye" },
+      { "category": "constraint", "quote": "budget 55 hazaar tak hai" },
+      {
+        "category": "constraint",
+        "quote": "payment 50% advance dunga, baaki delivery pe"
+      },
+      { "category": "constraint", "quote": "woh decide karti hai" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-15",
+    "text": "pata nahi bhaiya, aap hi bata do kaunsa better rahega. baad mein batata hoon colors ke baare mein. abhi bas ye chahiye ki website mobile pe achhi chale. rakesh bhi dekhega isko.",
+    "script": "roman",
+    "expectedNames": ["rakesh"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "constraint", "quote": "website mobile pe achhi chale" }
+    ],
+    "expectedVagueTerms": ["achhi chale"],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-16",
+    "text": "Hi, ecommerce site chahiye for handmade candles. products, cart aur payment gateway chahiye. WhatsApp karo 098765 43210 ya call karo +91-90123-45678. mail: orders@candlehouse.in. sab kuch professional sa lagna chahiye.",
+    "script": "roman",
+    "expectedNames": [],
+    "expectedPhones": ["098765 43210", "+91-90123-45678"],
+    "expectedEmails": ["orders@candlehouse.in"],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "ecommerce site chahiye for handmade candles"
+      },
+      {
+        "category": "feature",
+        "quote": "products, cart aur payment gateway chahiye"
+      },
+      { "category": "constraint", "quote": "professional sa lagna chahiye" }
+    ],
+    "expectedVagueTerms": ["professional sa"],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-17",
+    "text": "सुनिए मोहित जी, हमारे NGO के लिए एक donation website बनानी है। Donate button, volunteer form aur monthly newsletter signup चाहिए। design में हमारा logo और colours use करना। 1 मार्च तक live होनी चाहिए। संपर्क: 9988776655",
+    "script": "mixed",
+    "expectedNames": ["मोहित"],
+    "expectedPhones": ["9988776655"],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "हमारे NGO के लिए एक donation website बनानी है"
+      },
+      {
+        "category": "feature",
+        "quote": "Donate button, volunteer form aur monthly newsletter signup चाहिए"
+      },
+      {
+        "category": "constraint",
+        "quote": "design में हमारा logo और colours use करना"
+      },
+      { "category": "date", "quote": "1 मार्च तक live होनी चाहिए" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": "1 मार्च"
+  },
+  {
+    "id": "hinglish-18",
+    "text": "bas ek page ka simple website chahiye, landing page type. usme home, about us, services, gallery, blog aur contact sab alag alag pages hone chahiye. 7 din mein ready ho jana chahiye. ananya ji ko pehle dikha dena.",
+    "script": "roman",
+    "expectedNames": ["ananya"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "ek page ka simple website chahiye"
+      },
+      { "category": "constraint", "quote": "landing page type" },
+      {
+        "category": "feature",
+        "quote": "home, about us, services, gallery, blog aur contact sab alag alag pages"
+      },
+      { "category": "date", "quote": "7 din mein ready ho jana chahiye" }
+    ],
+    "expectedVagueTerms": ["simple"],
+    "expectedDate": "7 din mein"
+  },
+  {
+    "id": "hinglish-19",
+    "text": "नमस्ते, क्या आप वेबसाइट बनाते हैं? रेट क्या होगा?",
+    "script": "devanagari",
+    "expectedNames": [],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [],
+    "expectedVagueTerms": [],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-20",
+    "text": "hii 👋 kaise ho bhai? kaam hai ek, call pe baat karte hain 😊 kal free ho?",
+    "script": "roman",
+    "expectedNames": [],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [],
+    "expectedVagueTerms": [],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-21",
+    "text": "Namaste, main Deepak bol raha hoon. Deepak Traders ke liye inventory tracking tool chahiye. deepak ka bhai bhi use karega, usko bhi login dena. stock in aur stock out ka record chahiye, low stock pe alert bhi. 15 din mein demo chahiye.",
+    "script": "roman",
+    "expectedNames": ["Deepak"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "deliverable", "quote": "inventory tracking tool chahiye" },
+      {
+        "category": "feature",
+        "quote": "stock in aur stock out ka record chahiye"
+      },
+      { "category": "feature", "quote": "low stock pe alert bhi" },
+      { "category": "constraint", "quote": "usko bhi login dena" },
+      { "category": "date", "quote": "15 din mein demo chahiye" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": "15 din mein"
+  },
+  {
+    "id": "hinglish-22",
+    "text": "नमस्कार, मैं डॉक्टर सीमा अग्रवाल हूँ। मेरे क्लिनिक की वेबसाइट बनवानी है जिसमें मरीज ऑनलाइन अपॉइंटमेंट बुक कर सकें। मेरे पति अनिल जी पेमेंट वाला हिस्सा देखेंगे, उनसे बात कर लेना। साइट बहुत प्रोफेशनल दिखनी चाहिए। फरवरी के पहले हफ्ते तक चाहिए। seema.clinic@example.com",
+    "script": "devanagari",
+    "expectedNames": ["सीमा अग्रवाल", "अनिल"],
+    "expectedPhones": [],
+    "expectedEmails": ["seema.clinic@example.com"],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "मेरे क्लिनिक की वेबसाइट बनवानी है"
+      },
+      { "category": "feature", "quote": "मरीज ऑनलाइन अपॉइंटमेंट बुक कर सकें" },
+      { "category": "constraint", "quote": "साइट बहुत प्रोफेशनल दिखनी चाहिए" },
+      { "category": "date", "quote": "फरवरी के पहले हफ्ते तक चाहिए" }
+    ],
+    "expectedVagueTerms": ["बहुत प्रोफेशनल"],
+    "expectedDate": "फरवरी के पहले हफ्ते"
+  },
+  {
+    "id": "hinglish-23",
+    "text": "Hi, we need an app for our hostel mess management. students menu dekh sake aur feedback de sake. budget ₹1.5 lakh tak hai, usse zyada nahi. Final delivery 31 January tak. Warden Mr. Sharma se approval lena hoga.",
+    "script": "mixed",
+    "expectedNames": ["Sharma"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "app for our hostel mess management"
+      },
+      {
+        "category": "feature",
+        "quote": "students menu dekh sake aur feedback de sake"
+      },
+      {
+        "category": "constraint",
+        "quote": "budget ₹1.5 lakh tak hai, usse zyada nahi"
+      },
+      { "category": "date", "quote": "Final delivery 31 January tak" },
+      { "category": "constraint", "quote": "approval lena hoga" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": "31 January"
+  },
+  {
+    "id": "hinglish-24",
+    "text": "bro ek insta page ke liye reels ka template pack chahiye, 10-12 templates. colour scheme pink aur white. mujhe sab kuch kal tak chahiye plz, urgent hai!! ankit ka number de dunga baad me",
+    "script": "roman",
+    "expectedNames": ["ankit"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "deliverable", "quote": "reels ka template pack chahiye" },
+      { "category": "constraint", "quote": "10-12 templates" },
+      { "category": "constraint", "quote": "colour scheme pink aur white" },
+      { "category": "date", "quote": "kal tak chahiye" }
+    ],
+    "expectedVagueTerms": ["urgent"],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-25",
+    "text": "Update: पहले सिर्फ website बोला था, अब एक mobile app भी चाहिए same features के साथ। payment में UPI और cards दोनों चाहिए। timeline वही रखना, 30 December वाली। extra पैसों के लिए पूजा मैडम से बात कर लेना।",
+    "script": "mixed",
+    "expectedNames": ["पूजा"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "एक mobile app भी चाहिए same features के साथ"
+      },
+      {
+        "category": "feature",
+        "quote": "payment में UPI और cards दोनों चाहिए"
+      },
+      { "category": "date", "quote": "30 December वाली" }
+    ],
+    "expectedVagueTerms": ["same features"],
+    "expectedDate": "30 December"
+  },
+  {
+    "id": "hinglish-26",
+    "text": "भाई साहब, मैं विजय सिंह बोल रहा हूँ। हमारी मिठाई की दुकान के लिए एक ऑर्डर ऐप चाहिए। बजट २५ हज़ार तक है। दिवाली से पहले चाहिए। फोन: +९१ ९८७६५ ४३२१०",
+    "script": "devanagari",
+    "expectedNames": ["विजय सिंह"],
+    "expectedPhones": ["+९१ ९८७६५ ४३२१०"],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "हमारी मिठाई की दुकान के लिए एक ऑर्डर ऐप चाहिए"
+      },
+      { "category": "constraint", "quote": "बजट २५ हज़ार तक है" },
+      { "category": "date", "quote": "दिवाली से पहले चाहिए" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-27",
+    "text": "Hi, I run a small yoga studio. Mujhe ek booking website chahiye jahan class schedule dikhe aur log online pay kar sakein. Please keep it calm and minimal. Launch by 10 January. You can reach me at maya@yogaflow.example or 9345678123.",
+    "script": "mixed",
+    "expectedNames": [],
+    "expectedPhones": ["9345678123"],
+    "expectedEmails": ["maya@yogaflow.example"],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "ek booking website chahiye jahan class schedule dikhe"
+      },
+      { "category": "feature", "quote": "log online pay kar sakein" },
+      { "category": "constraint", "quote": "calm and minimal" },
+      { "category": "date", "quote": "Launch by 10 January" }
+    ],
+    "expectedVagueTerms": ["calm and minimal"],
+    "expectedDate": "10 January"
+  },
+  {
+    "id": "hinglish-28",
+    "text": "[14/12, 6:42 pm] Sumit Bhai: boss ek chhota sa portfolio site bana do\n[14/12, 6:43 pm] Sumit Bhai: 3-4 projects dikhane hain bas, aur resume download button\n[14/12, 6:45 pm] Sumit Bhai: dark theme mast lagega\n[14/12, 6:46 pm] Sumit Bhai: weekend tak ho jaye to badhiya",
+    "script": "roman",
+    "expectedNames": ["Sumit"],
+    "expectedPhones": [],
+    "expectedEmails": [],
+    "expectedItems": [
+      {
+        "category": "deliverable",
+        "quote": "ek chhota sa portfolio site bana do"
+      },
+      { "category": "feature", "quote": "3-4 projects dikhane hain" },
+      { "category": "feature", "quote": "resume download button" },
+      { "category": "constraint", "quote": "dark theme mast lagega" },
+      { "category": "date", "quote": "weekend tak ho jaye" }
+    ],
+    "expectedVagueTerms": ["chhota sa", "weekend tak"],
+    "expectedDate": null
+  },
+  {
+    "id": "hinglish-29",
+    "text": "order number 4521 ke liye 500 flyers ka design chahiye, size A5, 2 side. print ready PDF dena. design me sale 20% off likha ho. mera naam Fatima hai, mujhse 99887 76655 pe baat karna. 3 din me chahiye.",
+    "script": "roman",
+    "expectedNames": ["Fatima"],
+    "expectedPhones": ["99887 76655"],
+    "expectedEmails": [],
+    "expectedItems": [
+      { "category": "deliverable", "quote": "500 flyers ka design chahiye" },
+      { "category": "constraint", "quote": "size A5, 2 side" },
+      { "category": "constraint", "quote": "print ready PDF dena" },
+      { "category": "feature", "quote": "sale 20% off likha ho" },
+      { "category": "date", "quote": "3 din me chahiye" }
+    ],
+    "expectedVagueTerms": [],
+    "expectedDate": "3 din me"
+  },
+  {
+    "id": "hinglish-30",
+    "text": "श्रीमान जी, मेरा नाम कृष्णमूर्ति अय्यर है। हमारे स्कूल की पुरानी वेबसाइट बहुत धीमी चलती है, उसे नए सिरे से बनाना है। नई वेबसाइट में एडमिशन फॉर्म, फीस पेमेंट और नोटिस बोर्ड होना चाहिए। हम चाहते हैं कि हेडमास्टर साहब को सब कुछ आसान लगे। मार्च तक चाहिए। krishnamurthy.school@example.edu",
+    "script": "devanagari",
+    "expectedNames": ["कृष्णमूर्ति अय्यर"],
+    "expectedPhones": [],
+    "expectedEmails": ["krishnamurthy.school@example.edu"],
+    "expectedItems": [
+      { "category": "deliverable", "quote": "उसे नए सिरे से बनाना है" },
+      {
+        "category": "feature",
+        "quote": "एडमिशन फॉर्म, फीस पेमेंट और नोटिस बोर्ड होना चाहिए"
+      },
+      { "category": "constraint", "quote": "सब कुछ आसान लगे" },
+      { "category": "date", "quote": "मार्च तक चाहिए" }
+    ],
+    "expectedVagueTerms": ["आसान"],
+    "expectedDate": "मार्च"
   }
 ]
