@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import type { ExtractRequest, ExtractResponse } from '../src/types';
-import { countCodePoints, MAX_INPUT_LENGTH } from '../src/lib/logic/normalize';
+import { countCodePoints, MAX_INPUT_LENGTH } from '../src/lib/logic/normalize.js';
 
 export const FIELD_IDS = [
   'pages', 'content', 'hosting', 'contact', 'payments', 'style', 'timeline', 'budget',
