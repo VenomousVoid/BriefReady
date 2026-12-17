@@ -1,5 +1,5 @@
 import type { ExtractResponse, AuditItem, Question } from '../../types';
-import { createAbortError, extract, ExtractApiError, isAbortError } from '../api';
+import { createAbortError, extract, ExtractApiError } from '../api';
 import { verifyQuotes } from './verifyQuotes';
 import { audit } from './audit';
 import { normalizeExtractedResponse } from './itemClassification';
@@ -39,16 +39,6 @@ export function classifyPipelineErrorStatus(
   return 'failed';
 }
 
-export function isRetryableExtractError(error: unknown): boolean {
-  if (isAbortError(error)) {
-    return false;
-  }
-  if (error instanceof ExtractApiError) {
-    return error.status >= 500 && error.status < 600;
-  }
-  return true;
-}
-
 /**
  * Run the full pipeline: extract -> verify quotes -> audit -> questions -> readiness
  */
@@ -63,14 +53,7 @@ export async function runPipeline(
 
   let extractResponse: ExtractResponse;
   onProgress?.('reading');
-  try {
-    extractResponse = await extract(maskedText, signal);
-  } catch (error) {
-    if (signal?.aborted || !isRetryableExtractError(error)) {
-      throw error;
-    }
-    extractResponse = await extract(maskedText, signal);
-  }
+  extractResponse = await extract(maskedText, signal);
 
   if (signal?.aborted) {
     throw createAbortError();

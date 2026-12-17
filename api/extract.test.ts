@@ -24,19 +24,29 @@ import handler, {
 
 const originalApiKey = process.env.GEMINI_API_KEY;
 const originalModel = process.env.GEMINI_MODEL;
+const originalFallbackModel = process.env.GEMINI_FALLBACK_MODEL;
 const originalDailyCap = process.env.DAILY_REQUEST_CAP;
+const originalConsoleError = console.error;
+let loggedErrors: Parameters<typeof console.error>[] = [];
 
 beforeEach(() => {
   resetRateLimits();
+  loggedErrors = [];
+  console.error = (...args) => {
+    loggedErrors.push(args);
+  };
 });
 
 afterEach(() => {
+  console.error = originalConsoleError;
   vi.useRealTimers();
   generateContentMock.mockReset();
   if (originalApiKey === undefined) delete process.env.GEMINI_API_KEY;
   else process.env.GEMINI_API_KEY = originalApiKey;
   if (originalModel === undefined) delete process.env.GEMINI_MODEL;
   else process.env.GEMINI_MODEL = originalModel;
+  if (originalFallbackModel === undefined) delete process.env.GEMINI_FALLBACK_MODEL;
+  else process.env.GEMINI_FALLBACK_MODEL = originalFallbackModel;
   if (originalDailyCap === undefined) delete process.env.DAILY_REQUEST_CAP;
   else process.env.DAILY_REQUEST_CAP = originalDailyCap;
 });
@@ -232,6 +242,139 @@ describe('extract API request handling', () => {
     }, afterReset.response);
     expect(afterReset.state.status).toBe(200);
     expect(generateContentMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('retries a transient primary model failure once with the fallback model and validates its response', async () => {
+    process.env.GEMINI_API_KEY = 'test-secret-key';
+    process.env.GEMINI_MODEL = 'primary-model';
+    process.env.GEMINI_FALLBACK_MODEL = 'fallback-model';
+    const maskedText = 'Need a [[PERSON_1]] website.';
+    generateContentMock
+      .mockRejectedValueOnce(Object.assign(
+        new Error(`503 for ${maskedText} using test-secret-key`),
+        { status: 503 },
+      ))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ projectType: 'website', items: [] }),
+      });
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.220' },
+      body: { maskedText },
+    }, response);
+
+    expect(state.status).toBe(200);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    const calls = generateContentMock.mock.calls.map(([params]) => params as {
+      model: string;
+      contents: string;
+      config: { responseJsonSchema: unknown };
+    });
+    expect(calls.map((call) => call.model)).toEqual(['primary-model', 'fallback-model']);
+    expect(calls[1]?.contents).toBe(calls[0]?.contents);
+    expect(calls[1]?.config.responseJsonSchema).toEqual(calls[0]?.config.responseJsonSchema);
+    const logOutput = loggedErrors.flat().join(' ');
+    expect(logOutput).not.toContain('test-secret-key');
+    expect(logOutput).not.toContain(maskedText);
+  });
+
+  it('uses the fallback model when the primary model is rate limited', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'primary-model';
+    process.env.GEMINI_FALLBACK_MODEL = 'fallback-model';
+    generateContentMock
+      .mockRejectedValueOnce(Object.assign(new Error('Primary rate limited'), { status: 429 }))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ projectType: 'website', items: [] }),
+      });
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.223' },
+      body: { maskedText: 'Need a website.' },
+    }, response);
+
+    expect(state.status).toBe(200);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    expect(generateContentMock.mock.calls[1]?.[0]).toMatchObject({ model: 'fallback-model' });
+  });
+
+  it('rejects fallback output that fails the extraction schema', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'primary-model';
+    process.env.GEMINI_FALLBACK_MODEL = 'fallback-model';
+    generateContentMock
+      .mockRejectedValueOnce(Object.assign(new Error('Primary unavailable'), { status: 503 }))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ projectType: 'invalid', items: [] }),
+      });
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.224' },
+      body: { maskedText: 'Need a website.' },
+    }, response);
+
+    expect(state.status).toBe(502);
+    expect(state.body).toEqual({ error: { code: 'FALLBACK_FAILED' } });
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns MODEL_UNAVAILABLE and logs safely when the fallback also gets a 503', async () => {
+    process.env.GEMINI_API_KEY = 'test-secret-key';
+    process.env.GEMINI_MODEL = 'primary-model';
+    process.env.GEMINI_FALLBACK_MODEL = 'fallback-model';
+    const maskedText = 'A private masked message.';
+    generateContentMock
+      .mockRejectedValueOnce(Object.assign(
+        new Error(`primary 503: ${maskedText} test-secret-key`),
+        { status: 503 },
+      ))
+      .mockRejectedValueOnce(Object.assign(
+        new Error(`fallback 503: ${maskedText} test-secret-key`),
+        { status: 503 },
+      ));
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.221' },
+      body: { maskedText },
+    }, response);
+
+    expect(state.status).toBe(503);
+    expect(state.body).toEqual({ error: { code: 'MODEL_UNAVAILABLE' } });
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+    const logOutput = loggedErrors.flat().join(' ');
+    expect(logOutput).toContain('Gemini extraction failed');
+    expect(logOutput).toContain('[REDACTED]');
+    expect(logOutput).not.toContain('test-secret-key');
+    expect(logOutput).not.toContain(maskedText);
+  });
+
+  it('does not make a fallback attempt when GEMINI_FALLBACK_MODEL is unset', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'primary-model';
+    delete process.env.GEMINI_FALLBACK_MODEL;
+    generateContentMock.mockRejectedValueOnce(Object.assign(
+      new Error('Primary model is unavailable'),
+      { status: 503 },
+    ));
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.222' },
+      body: { maskedText: 'Need a website.' },
+    }, response);
+
+    expect(state.status).toBe(503);
+    expect(state.body).toEqual({ error: { code: 'MODEL_UNAVAILABLE' } });
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
   });
 
   it('times out the Gemini call on the server and returns 504', async () => {

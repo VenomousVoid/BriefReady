@@ -40,31 +40,25 @@ describe('pipeline', () => {
     expect(result.readiness.score).toBeGreaterThanOrEqual(0);
   });
 
-  it('retries once on network or 5xx errors', async () => {
-    const mockResponse: ExtractResponse = {
-      projectType: 'website',
-      items: [],
-    };
-
+  it('does not retry extraction failures', async () => {
     const networkSpy = vi
       .spyOn(api, 'extract')
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(mockResponse);
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
 
-    const networkResult = await runPipeline('test');
-    expect(networkSpy).toHaveBeenCalledTimes(2);
-    expect(networkResult.extractResponse).toBeDefined();
+    await expect(runPipeline('test')).rejects.toThrow('Failed to fetch');
+    expect(networkSpy).toHaveBeenCalledTimes(1);
 
     networkSpy.mockRestore();
 
     const serverErrorSpy = vi
       .spyOn(api, 'extract')
-      .mockRejectedValueOnce(new api.ExtractApiError('Server error', 'EXTRACTION_FAILED', 502))
-      .mockResolvedValueOnce(mockResponse);
+      .mockRejectedValueOnce(new api.ExtractApiError('Model unavailable', 'MODEL_UNAVAILABLE', 503));
 
-    const serverResult = await runPipeline('test');
-    expect(serverErrorSpy).toHaveBeenCalledTimes(2);
-    expect(serverResult.extractResponse).toBeDefined();
+    await expect(runPipeline('test')).rejects.toMatchObject({
+      code: 'MODEL_UNAVAILABLE',
+      status: 503,
+    });
+    expect(serverErrorSpy).toHaveBeenCalledTimes(1);
   });
 
   it('never retries after cancel, 4xx, or 429', async () => {
@@ -192,6 +186,26 @@ describe('pipeline', () => {
     expect(
       classifyPipelineErrorStatus(new api.ExtractApiError('Server error', 'EXTRACTION_FAILED', 502)),
     ).toBe('failed');
+    expect(
+      classifyPipelineErrorStatus(new api.ExtractApiError('AI service is busy', 'MODEL_UNAVAILABLE', 503)),
+    ).toBe('failed');
     expect(classifyPipelineErrorStatus(new Error('Network down'))).toBe('failed');
+  });
+
+  it('shows a clear busy message for MODEL_UNAVAILABLE', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      headers: new Headers(),
+      json: async () => ({ error: { code: 'MODEL_UNAVAILABLE' } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(api.extract('masked request')).rejects.toMatchObject({
+      code: 'MODEL_UNAVAILABLE',
+      status: 503,
+      message: 'The AI service is busy, please try again in a minute',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

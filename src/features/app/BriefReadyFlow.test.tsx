@@ -543,10 +543,11 @@ describe('Two-screen UI rendering', () => {
       createElement(ScreenOne, {
         ...baseScreenOneProps,
         requestStatus: 'failed',
-        error: 'Could not extract scope.',
+        error: 'The AI service is busy, please try again in a minute',
       }),
     );
     expect(failedMarkup).toContain('>Failed<');
+    expect(failedMarkup).toContain('The AI service is busy, please try again in a minute');
     expect(failedMarkup).toContain('>Retry<');
     expect(failedMarkup).toContain('Continue manually');
   });

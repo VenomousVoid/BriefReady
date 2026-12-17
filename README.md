@@ -16,7 +16,7 @@ npm install
 cp .env.example .env
 ```
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`. To enable optional Google sign-in and saved briefs, also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never `service_role`). Keep `.env` local; it is ignored by Git.
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`. Optionally set `GEMINI_FALLBACK_MODEL` to a second Gemini model available to the same API key; it is tried once if the primary model returns HTTP 429 or 503. To enable optional Google sign-in and saved briefs, also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never `service_role`). Keep `.env` local; it is ignored by Git.
 
 ## Local development
 
@@ -38,7 +38,7 @@ npm test
 ## Deploy to Vercel
 
 1. Import the repository into Vercel.
-2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` (and optionally `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`) in the project's environment variables.
+2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` (and optionally `GEMINI_FALLBACK_MODEL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`) in the project's environment variables.
 3. Deploy. Vercel builds the Vite app and serves `api/extract.ts` as a serverless function.
 4. Verify the app routes load on refresh and confirm the Gemini API key is configured only in Vercel environment variables.
 
@@ -48,7 +48,7 @@ The Vercel rewrite rules serve the client app for `/mask`, `/review`, `/brief`, 
 
 - **Guest mode by default**: The workspace works completely without signing in. When `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` is omitted, sign-in and save controls stay hidden.
 - **Masking before analysis**: Masking and restoration use the helpers under `src/features/dhruv/privacy/`. Detected or manually selected values become tokens; revealing a chip only reveals it locally and does not change the outbound preview.
-- **Extraction boundary**: The browser sends only `{ "maskedText": "..." }` to the `/api/extract` Vercel function—never the original request or token map. The function validates the request, enforces a 5,000-character limit and in-memory rate limits (5 requests per minute and 30 per day per IP, plus a global daily cap via `DAILY_REQUEST_CAP`), returns `429` with `Retry-After` when exceeded, and calls Gemini using `@google/genai`.
+- **Extraction boundary**: The browser sends only `{ "maskedText": "..." }` to the `/api/extract` Vercel function—never the original request or token map. The function validates the request, enforces a 5,000-character limit and in-memory rate limits (5 requests per minute and 30 per day per IP, plus a global daily cap via `DAILY_REQUEST_CAP`), returns `429` with `Retry-After` when exceeded, and calls Gemini using `@google/genai`. When configured, `GEMINI_FALLBACK_MODEL` is attempted once after an upstream 429 or 503; unavailable-model errors are returned as `503` without an automatic client retry.
 - **Masked-only cloud storage (optional Supabase)**: When a signed-in user saves a brief, the browser re-masks free-text edits, `"Other"` answers, and notes with the active token map and writes only masked fields to the `briefs` table (protected by Postgres row-level security so users can only read and modify their own rows). Raw messages, raw replies, and token maps are never sent to Supabase. Anything left unhidden in the preview is saved as written.
 - **Browser-local token maps**: Each saved brief's token map is stored only in `localStorage` under `briefready:tokenMap:<userId>:<briefId>`. Deleting a brief from `/dashboard` removes both the database row and its local token map. Signing out prompts whether to keep or remove saved browser token maps. If you open a brief on a browser where the token map is missing, BriefReady displays placeholders with a short notice and seeds new token counters above existing tokens so new replies never collide with existing token numbers.
 - **OAuth redirect safety**: Starting Google sign-in stashes the active workspace state in `sessionStorage`, restores it after redirect, and deletes the stash immediately (including if sign-in fails or is cancelled).
