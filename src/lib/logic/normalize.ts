@@ -6,27 +6,61 @@ export interface NormResult {
 
 const MIN_QUOTE_LENGTH = 3;
 
+export const MAX_INPUT_LENGTH = 5000;
+
+export function countCodePoints(text: string): number {
+  let count = 0;
+  for (const _ of text) {
+    count += 1;
+  }
+  return count;
+}
+
+export function clampCodePoints(text: string, maxLength: number): string {
+  if (maxLength <= 0) return '';
+  let count = 0;
+  let endIndex = 0;
+  for (const char of text) {
+    if (count >= maxLength) {
+      return text.slice(0, endIndex);
+    }
+    count += 1;
+    endIndex += char.length;
+  }
+  return text;
+}
+
 /**
- * Normalize text: NFKC, lowercase, collapse whitespace, map quotes/dashes,
- * drop zero-width chars. Returns normalized string plus mapping arrays.
+ * Normalize text: NFC, lowercase, collapse whitespace, map curly quotes/dashes,
+ * drop zero-width chars (ZWSP, ZWNJ, ZWJ, BOM). Returns normalized string plus mapping arrays.
  */
 export function normalizeWithMap(text: string): NormResult {
   const starts: number[] = [];
   const ends: number[] = [];
   let norm = '';
 
-  // Process per grapheme cluster (base + combining marks)
-  const clusters = Array.from(text.matchAll(/\P{M}\p{M}*/gu));
+  // Match base char + any combining marks (even with interleaved zero-width format chars),
+  // standalone zero-width chars, or orphaned combining marks.
+  const clusters = Array.from(
+    text.matchAll(
+      /([^\p{M}\u200B-\u200D\uFEFF](?:[\u200B-\u200D\uFEFF]*\p{M})*)|[\u200B-\u200D\uFEFF]+|\p{M}+/gu,
+    ),
+  );
 
   for (const match of clusters) {
     const cluster = match[0];
     const start = match.index!;
     const end = start + cluster.length;
 
-    // NFKC normalize the cluster
-    let normalized = cluster.normalize('NFKC');
+    // Strip zero-width chars (ZWSP, ZWNJ, ZWJ, BOM) before NFC so decomposed marks compose cleanly
+    let normalized = cluster.replace(/[\u200B-\u200D\uFEFF]/g, '');
 
-    // Lowercase
+    if (normalized.length === 0) continue;
+
+    // Unicode NFC normalize the cluster
+    normalized = normalized.normalize('NFC');
+
+    // Case-fold
     normalized = normalized.toLowerCase();
 
     // Map curly quotes to straight
@@ -35,9 +69,6 @@ export function normalizeWithMap(text: string): NormResult {
 
     // Map all dashes to hyphen-minus
     normalized = normalized.replace(/[\u2010-\u2015\u2212]/g, '-');
-
-    // Drop zero-width chars
-    normalized = normalized.replace(/[\u200B-\u200D\uFEFF]/g, '');
 
     // Collapse multiple spaces to one
     if (/\s/.test(normalized)) {

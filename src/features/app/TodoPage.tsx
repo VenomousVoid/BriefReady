@@ -5,6 +5,7 @@ import {
   buildTodoHtmlDocument,
   triggerHtmlDownload,
 } from '../../lib/brief/exportTodoHtml';
+import { isMostlyDevanagari } from '../../lib/logic/languageDetect';
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -165,12 +166,12 @@ export function TodoPage({
           <div className="two-col-grid todo-summary-grid">
             <section className="panel" aria-labelledby="todo-deadline-heading">
               <h2 id="todo-deadline-heading" className="panel-title">Deadline</h2>
-              <p className="todo-deadline-text">{deadline}</p>
+              <p className="todo-deadline-text" lang={isMostlyDevanagari(deadline) ? 'hi' : undefined}>{deadline}</p>
             </section>
 
             <section className="panel" aria-labelledby="todo-desc-heading">
               <h2 id="todo-desc-heading" className="panel-title">Project description</h2>
-              <p className="detail-description-text">{description}</p>
+              <p className="detail-description-text" lang={isMostlyDevanagari(description) ? 'hi' : undefined}>{description}</p>
             </section>
           </div>
 
@@ -265,7 +266,12 @@ export function TodoPage({
                               onChange={() => onToggleTask(task.id)}
                               type="checkbox"
                             />
-                            <span className="todo-task-text">{task.text}</span>
+                            <span
+                              className="todo-task-text"
+                              lang={isMostlyDevanagari(task.text) ? 'hi' : undefined}
+                            >
+                              {task.text}
+                            </span>
                           </label>
 
                           <div className="todo-row-actions">

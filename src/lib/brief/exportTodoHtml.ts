@@ -1,4 +1,5 @@
 import type { AssumedSummaryItem, TodoTask } from './buildPlan';
+import { isMostlyDevanagari } from '../logic/languageDetect';
 
 export interface ExportTodoHtmlInput {
   title: string;
@@ -40,10 +41,17 @@ export function buildExportFilename(title: string): string {
   return `${slug || 'briefready'}-todo.html`;
 }
 
+function langAttr(text: string): string {
+  return isMostlyDevanagari(text) ? ' lang="hi"' : '';
+}
+
 export function buildTodoHtmlDocument(input: ExportTodoHtmlInput): string {
-  const safeTitle = escapeHtml(input.title.trim() || 'Project TODO');
-  const safeDescription = escapeHtml(input.description.trim() || 'No project description.');
-  const safeDeadline = escapeHtml(input.deadline.trim() || 'Not specified');
+  const rawTitle = input.title.trim() || 'Project TODO';
+  const rawDescription = input.description.trim() || 'No project description.';
+  const rawDeadline = input.deadline.trim() || 'Not specified';
+  const safeTitle = escapeHtml(rawTitle);
+  const safeDescription = escapeHtml(rawDescription);
+  const safeDeadline = escapeHtml(rawDeadline);
   const safeStorageKey = sanitizeStorageId(input.storageId ?? input.title);
 
   const taskItemsHtml = input.tasks.length > 0
@@ -56,7 +64,7 @@ export function buildTodoHtmlDocument(input: ExportTodoHtmlInput): string {
             `        <li class="todo-item${task.done ? ' is-done' : ''}" data-item-row>`,
             `          <label class="todo-label">`,
             `            <input class="todo-checkbox" type="checkbox" data-task-key="${taskKey}"${checkedAttr} />`,
-            `            <span class="todo-text">${safeText}</span>`,
+            `            <span class="todo-text"${langAttr(task.text)}>${safeText}</span>`,
             `          </label>`,
             `        </li>`,
           ].join('\n');
@@ -71,7 +79,7 @@ export function buildTodoHtmlDocument(input: ExportTodoHtmlInput): string {
         '        <ul class="assumed-list">',
         ...input.assumedItems.map(
           (item) =>
-            `          <li><strong>Assumed:</strong> ${escapeHtml(item.title)} — ${escapeHtml(item.value)}</li>`,
+            `          <li${langAttr(`${item.title} ${item.value}`)}><strong>Assumed:</strong> ${escapeHtml(item.title)} — ${escapeHtml(item.value)}</li>`,
         ),
         '        </ul>',
         '      </section>',
@@ -101,7 +109,7 @@ export function buildTodoHtmlDocument(input: ExportTodoHtmlInput): string {
         padding: 1.25rem;
         background: var(--bg);
         color: var(--text);
-        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Devanagari', 'Kohinoor Devanagari', Mangal, sans-serif;
         font-size: 16px;
         line-height: 1.55;
       }
@@ -228,16 +236,16 @@ export function buildTodoHtmlDocument(input: ExportTodoHtmlInput): string {
         <span class="meta">Offline project TODO</span>
       </header>
 
-      <h1 class="page-title">${safeTitle}</h1>
+      <h1 class="page-title"${langAttr(rawTitle)}>${safeTitle}</h1>
 
       <section class="card" aria-labelledby="deadline-heading">
         <h2 id="deadline-heading" class="section-title">Deadline</h2>
-        <p class="deadline-value">${safeDeadline}</p>
+        <p class="deadline-value"${langAttr(rawDeadline)}>${safeDeadline}</p>
       </section>
 
       <section class="card" aria-labelledby="desc-heading">
         <h2 id="desc-heading" class="section-title">Project description</h2>
-        <p class="description">${safeDescription}</p>
+        <p class="description"${langAttr(rawDescription)}>${safeDescription}</p>
       </section>
 
       <section class="card" aria-labelledby="todo-heading">

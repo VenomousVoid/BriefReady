@@ -1,6 +1,6 @@
 import type { AuditItem, Question, Tier } from '../../types';
 import { CHECKLISTS } from './checklists';
-import { isTimelineItemConfirmed } from './deadline';
+import { isTimelineItemConfirmed, parseHinglishRelativeDate } from './deadline';
 import { matchVague } from './vagueWords';
 
 const MAX_MUST_QUESTIONS = 5;
@@ -16,7 +16,7 @@ export const QUESTION_TIER_LABELS: Record<Tier, string> = {
  * Deadline (timeline) is required: if there is no confirmed date or duration
  * (including if timeline is Assumed or missing), always ask.
  */
-export function buildQuestions(items: AuditItem[]): Question[] {
+export function buildQuestions(items: AuditItem[], today: Date = new Date()): Question[] {
   const questions: Question[] = [];
   let hasTimelineQuestion = false;
   const hasConfirmedDeadline = items.some((item) => isTimelineItemConfirmed(item));
@@ -67,6 +67,10 @@ export function buildQuestions(items: AuditItem[]): Question[] {
       continue;
     }
 
+    const relativeTimeline = item.field === 'timeline'
+      ? parseHinglishRelativeDate(`${item.value ?? ''} ${item.quote ?? ''}`, today)
+      : undefined;
+
     // Determine tier
     let tier: Tier;
     if (item.field === 'timeline') {
@@ -87,6 +91,12 @@ export function buildQuestions(items: AuditItem[]): Question[] {
       options,
       tier,
       ...(assume ? { assumption: assume } : {}),
+      ...(relativeTimeline
+        ? {
+            suggestedDate: relativeTimeline.suggestedDate,
+            suggestedDateLabel: relativeTimeline.phrase,
+          }
+        : {}),
     });
   }
 

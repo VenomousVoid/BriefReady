@@ -68,3 +68,25 @@ The 30-request evaluation set has not been assembled or scored yet. The reposito
 2. Human-reviewed expected project types, extracted items, exact quotes, checklist labels, flags, and expected scope-diff outcomes for each request.
 3. Explicit privacy expectations for each sample, including values that should be masked and approved previews that must never include a token map.
 4. A repeatable evaluation run and a report of measured quote-verification errors, extraction coverage, flag/scope-diff outcomes, and privacy round-trip results. Do not publish scores until this set is run and reviewed.
+
+## Hinglish support
+
+BriefReady supports client messages and replies in English, romanized Hindi (Hinglish), Devanagari Hindi, or a mix of these scripts:
+
+- **What is supported**: Verbatim quote extraction and Unicode-safe verification (`NFC`, whitespace collapsing, curly quotes, zero-width stripping) in the original script, Hinglish vague-word matching (`jaldi`, `simple rakhna`, `budget flexible hai`), open-ended scope flags (`wagairah`, `aur bhi`, `unlimited changes`), concrete dates (`15 jan tak`, `15 January ko`), relative date suggestions (`agle hafte`, `is hafte`, `agle mahine`, `X din mein`, `X hafte mein`), and common Hinglish client replies (`haan theek hai`, `ha ji`, `nahi`, `option B`, `b wala`, `15 tak chahiye`, `budget 55 hazaar`, `pata nahi`, `baad mein batata hoon`).
+- **How masking works**: Masking is rule-based and runs entirely in the browser. It combines Hinglish and Devanagari name cues (such as `mera naam ...`, `... ji`, `... ko call karna`), a lazy-loaded starter Indian name list (`src/features/dhruv/privacy/indianNames.json`), clickable underline suggestions for ambiguous everyday words (`sagar`, `kamal`, `sunny`, `anand`, `ravi`), case-insensitive name/company propagation across the message and later replies, and Devanagari digit (`०–९`) support for phone numbers and IDs. Each hidden chip shows a hover tooltip and short hint explaining why it was masked.
+- **Masking limitation**: Masking is rule-based and can miss names—always inspect the **Masked preview** and select or click any missed name to hide it before analyzing.
+- **What is NOT supported**: Names in transliterated spelling variants absent from the starter list without surrounding cues, ambiguous day words such as `kal` or `parso` (which intentionally become clarification questions rather than auto-parsed dates), uncommon Hinglish date idioms, and languages other than English, Hindi, and Hinglish.
+
+### Hinglish evaluation scripts
+
+Synthetic evaluation data lives under `eval/hinglish/` (`schema.json` and 6 seed messages in `seed-messages.json`):
+
+```bash
+# Offline masking benchmark (no API key needed; compares rules-only vs rules + gazetteer + cues)
+npm run eval:hinglish:mask
+
+# Live extraction quote-verification benchmark (requires GEMINI_API_KEY + GEMINI_MODEL or EVAL_API_URL)
+npm run eval:hinglish:extract
+```
+

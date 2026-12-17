@@ -69,4 +69,27 @@ describe('exportTodoHtml', () => {
     expect(buildExportFilename('Cafe Website for Rohan!')).toBe('cafe-website-for-rohan-todo.html');
     expect(buildExportFilename('***')).toBe('briefready-todo.html');
   });
+
+  it('exports UTF-8 HTML with Devanagari-capable system font fallbacks and lang="hi" tags', () => {
+    const html = buildTodoHtmlDocument({
+      title: 'स्कूल वेबसाइट',
+      description: 'अपने स्कूल के लिए एक वेबसाइट चाहिए।',
+      deadline: '2026-12-30',
+      tasks: [
+        { id: 't1', text: 'फोटो गैलरी जोड़ना', done: false },
+        { id: 't2', text: 'Add contact form', done: false },
+      ],
+      assumedItems: [{ id: 'a1', title: 'होस्टिंग', value: 'क्लाइंट की तरफ से' }],
+    });
+
+    expect(html).toContain('<meta charset="UTF-8" />');
+    expect(html).toContain("'Noto Sans Devanagari'");
+    expect(html).toContain('Mangal');
+    expect(html).toContain('<h1 class="page-title" lang="hi">स्कूल वेबसाइट</h1>');
+    expect(html).toContain('<p class="description" lang="hi">अपने स्कूल के लिए एक वेबसाइट चाहिए।</p>');
+    expect(html).toContain('<span class="todo-text" lang="hi">फोटो गैलरी जोड़ना</span>');
+    expect(html).toContain('<span class="todo-text">Add contact form</span>');
+    expect(html).toContain('<li lang="hi"><strong>Assumed:</strong>');
+  });
 });
+

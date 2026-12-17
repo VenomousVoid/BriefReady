@@ -34,6 +34,7 @@ import { hasConfirmedDateOrDuration } from '../../lib/logic/deadline';
 import { findFlags } from '../../lib/logic/flags';
 import { findFieldTitle } from '../../lib/logic/itemClassification';
 import { mergeReplyItems, parseReply } from '../../lib/logic/parseReply';
+import { countCodePoints, MAX_INPUT_LENGTH } from '../../lib/logic/normalize';
 import {
   classifyPipelineErrorStatus,
   runPipeline,
@@ -43,7 +44,7 @@ import {
 import { buildQuestions } from '../../lib/logic/questions';
 import { readiness } from '../../lib/logic/readiness';
 import { diffScope, type ScopeDiffItem } from '../../lib/logic/scopeDiff';
-import { mask, restore } from '../dhruv/privacyAdapter';
+import { isGazetteerLoaded, loadGazetteer, mask, restore } from '../dhruv/privacyAdapter';
 import {
   auditItems as sampleItems,
   extractResponse as sampleResponse,
@@ -59,7 +60,7 @@ import { ScreenTwo } from './ScreenTwo';
 import { SiteHeader } from './SiteHeader';
 import { TodoPage } from './TodoPage';
 
-const MAX_LENGTH = 5000;
+const MAX_LENGTH = MAX_INPUT_LENGTH;
 
 export default function BriefReadyFlow({ sampleData = false }: { sampleData?: boolean }) {
   const {
@@ -129,6 +130,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [revealedTokens, setRevealedTokens] = useState<Set<string>>(() => new Set());
   const [selectedText, setSelectedText] = useState('');
   const [activeView, setActiveView] = useState<'review' | 'details' | 'todo'>('review');
+  const [gazetteerLoaded, setGazetteerLoaded] = useState(() => isGazetteerLoaded());
 
   const [requestLoading, setRequestLoading] = useState(false);
   const [requestStatus, setRequestStatus] = useState<AnalysisStatus>('idle');
@@ -168,7 +170,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     () => isSampleMode && rawText === sampleRequest && !maskAmounts && customValues.length === 0
       ? sampleMask
       : mask(rawText, maskAmounts, customValues),
-    [rawText, maskAmounts, customValues, isSampleMode],
+    [rawText, maskAmounts, customValues, isSampleMode, gazetteerLoaded],
   );
 
   const tokenMap = submittedTokenMap ?? requestMask.tokenMap;
@@ -206,7 +208,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   const replyMask = useMemo(
     () => mask(replyText, false, replyCustomValues, tokenMap, allExistingTokens),
-    [replyText, replyCustomValues, tokenMap, allExistingTokens],
+    [replyText, replyCustomValues, tokenMap, allExistingTokens, gazetteerLoaded],
   );
 
   const hasAnalysis = extractResponse !== null;
@@ -276,6 +278,19 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     }
     clearRequestedView();
   }, [requestedView, hasAnalysis, pendingQuestions.length, clearRequestedView]);
+
+  useEffect(() => {
+    if (gazetteerLoaded) return;
+    let cancelled = false;
+    void loadGazetteer().then(() => {
+      if (!cancelled) {
+        setGazetteerLoaded(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gazetteerLoaded]);
 
   useEffect(() => {
     return () => {
@@ -426,11 +441,17 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setEditedBriefAckGenerated(null);
   }
 
+  function hideCustomValue(value: string) {
+    const clean = value.trim();
+    if (!clean) return;
+    setSampleMode(false);
+    setCustomValues((current) => current.includes(clean) ? current : [...current, clean]);
+  }
+
   function hideSelectedText() {
     const value = selectedText.trim();
     if (!value) return;
-    setSampleMode(false);
-    setCustomValues((current) => current.includes(value) ? current : [...current, value]);
+    hideCustomValue(value);
     setSelectedText('');
   }
 
@@ -445,13 +466,35 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       setRequestRateLimited(false);
       return;
     }
+    if (countCodePoints(rawText) > MAX_LENGTH) {
+      setRequestStatus('failed');
+      setRequestError(`Message must be ${MAX_LENGTH.toLocaleString()} characters or fewer.`);
+      setRequestRateLimited(false);
+      return;
+    }
+
+    if (!isGazetteerLoaded()) {
+      await loadGazetteer();
+      setGazetteerLoaded(true);
+    }
+
+    const latestMask = isSampleMode && rawText === sampleRequest && !maskAmounts && customValues.length === 0
+      ? sampleMask
+      : mask(rawText, maskAmounts, customValues);
+
+    if (countCodePoints(latestMask.maskedText) > MAX_LENGTH) {
+      setRequestStatus('failed');
+      setRequestError(`Message must be ${MAX_LENGTH.toLocaleString()} characters or fewer.`);
+      setRequestRateLimited(false);
+      return;
+    }
 
     requestAbortRef.current?.abort();
     const controller = new AbortController();
     requestAbortRef.current = controller;
     const runId = ++requestRunIdRef.current;
 
-    const approved: MaskResult = { ...requestMask, maskedText: requestMask.maskedText };
+    const approved: MaskResult = { ...latestMask, maskedText: latestMask.maskedText };
     setMaskResult(approved);
     setSubmittedTokenMap(null);
     setMaskedReplies([]);
@@ -701,11 +744,21 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setReplyOpen(false);
   }
 
+  function hideReplyValue(value: string) {
+    const clean = value.trim();
+    if (!clean) return;
+    setReplyCustomValues((current) => current.includes(clean) ? current : [...current, clean]);
+  }
+
   function hideSelectedReplyText() {
     const value = selectedReplyText.trim();
     if (!value) return;
-    setReplyCustomValues((current) => current.includes(value) ? current : [...current, value]);
+    hideReplyValue(value);
     setSelectedReplyText('');
+  }
+
+  function removeCustomReplyValue(value: string) {
+    setReplyCustomValues((current) => current.filter((item) => item !== value));
   }
 
   function buildAnsweredScopeDiffs(
@@ -731,9 +784,32 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   }
 
   async function submitReply(answersOnly = false) {
-    if (!replyMask.maskedText.trim()) {
+    if (!replyText.trim()) {
       setReplyStatus('failed');
       setReplyError('Paste a client reply before submitting.');
+      setReplyRateLimited(false);
+      return;
+    }
+
+    if (!isGazetteerLoaded()) {
+      await loadGazetteer();
+      setGazetteerLoaded(true);
+    }
+
+    const latestReplyMask = mask(replyText, false, replyCustomValues, tokenMap, allExistingTokens);
+
+    if (!latestReplyMask.maskedText.trim()) {
+      setReplyStatus('failed');
+      setReplyError('Paste a client reply before submitting.');
+      setReplyRateLimited(false);
+      return;
+    }
+    if (
+      !answersOnly &&
+      (countCodePoints(replyText) > MAX_LENGTH || countCodePoints(latestReplyMask.maskedText) > MAX_LENGTH)
+    ) {
+      setReplyStatus('failed');
+      setReplyError(`Reply must be ${MAX_LENGTH.toLocaleString()} characters or fewer.`);
       setReplyRateLimited(false);
       return;
     }
@@ -743,7 +819,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     replyAbortRef.current = controller;
     const runId = ++replyRunIdRef.current;
 
-    const approved: MaskResult = { ...replyMask, maskedText: replyMask.maskedText };
+    const approved: MaskResult = { ...latestReplyMask, maskedText: latestReplyMask.maskedText };
     setReplyLoading(true);
     setReplyStatus('loading');
     setProgressStage('reading');
@@ -1000,6 +1076,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
               setSampleMode(false);
             }}
             onHideSelectedText={hideSelectedText}
+            onHideAmbiguousValue={hideCustomValue}
             onToggleRevealToken={(token) => setRevealedTokens((current) => toggleSet(current, token))}
             onRemoveCustomValue={removeCustomValue}
             onAnalyze={analyzeRequest}
@@ -1098,6 +1175,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         maxLength={MAX_LENGTH}
         replyMask={replyMask}
         revealedReplyTokens={revealedReplyTokens}
+        replyCustomValues={replyCustomValues}
         selectedReplyText={selectedReplyText}
         loading={replyLoading}
         replyStatus={replyStatus}
@@ -1107,6 +1185,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         returnFocusTo={replyButtonRef}
         onChangeReplyText={(value) => {
           setReplyText(value);
+          setReplyCustomValues((current) => current.filter((item) => value.includes(item)));
           setReplyStatus('idle');
           setReplyError('');
           setReplyRateLimited(false);
@@ -1114,6 +1193,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         }}
         onSelectReplyText={setSelectedReplyText}
         onHideSelectedReplyText={hideSelectedReplyText}
+        onHideAmbiguousValue={hideReplyValue}
+        onRemoveCustomReplyValue={removeCustomReplyValue}
         onToggleRevealReplyToken={(token) =>
           setRevealedReplyTokens((current) => toggleSet(current, token))
         }

@@ -14,7 +14,7 @@
   --danger-bg: #FDF2F1;
   --danger-border: #E5B4AF;
 
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans Devanagari', 'Kohinoor Devanagari', Mangal, sans-serif;
   font-size: 16px;
   line-height: 1.55;
   color: var(--text);
@@ -419,6 +419,19 @@ select {
   min-height: 44px;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.4rem;
+}
+
+.field-label-row .field-label {
+  margin: 0;
+}
+
 .input-meta {
   display: flex;
   align-items: center;
@@ -428,6 +441,13 @@ select {
   margin-top: 0.6rem;
   color: var(--brown);
   font-size: 0.9375rem;
+}
+
+.input-meta-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .checkbox-label {
@@ -471,7 +491,7 @@ select {
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, 'Noto Sans Devanagari', 'Kohinoor Devanagari', Mangal, monospace, sans-serif;
   font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.6;
@@ -481,6 +501,36 @@ select {
   flex: 1;
   min-height: 13rem;
   max-height: none;
+}
+
+.ambiguous-suggestion {
+  display: inline;
+  padding: 0 0.1rem;
+  margin: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-decoration: underline wavy var(--brown);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ambiguous-suggestion:hover:not(:disabled) {
+  color: var(--green);
+  background: var(--green-tint);
+  text-decoration-color: var(--green);
+}
+
+.ambiguous-suggestion:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.ambiguous-hint {
+  margin-top: 0.45rem;
 }
 
 .hidden-values-section,
@@ -500,7 +550,13 @@ select {
 .hidden-item {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.chip-reason {
+  margin: 0;
+  font-size: 0.8125rem;
 }
 
 .btn {

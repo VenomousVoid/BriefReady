@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BriefReady Hinglish Evaluation Dataset",
+  "description": "Schema for synthetic Hinglish, Devanagari, and mixed client messages used to evaluate masking and quote-verified extraction.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/EvalRecord"
+  },
+  "$defs": {
+    "EvalRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "script",
+        "expectedNames",
+        "expectedPhones",
+        "expectedEmails",
+        "expectedItems",
+        "expectedVagueTerms"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "script": {
+          "type": "string",
+          "enum": ["roman", "devanagari", "mixed"]
+        },
+        "expectedNames": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "expectedPhones": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "expectedEmails": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "expectedItems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["category", "quote"],
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": ["deliverable", "feature", "constraint", "date", "responsibility"]
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "expectedVagueTerms": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "expectedDate": {
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}

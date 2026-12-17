@@ -1,5 +1,12 @@
 import type { MaskResult } from '../../types';
-import { maskText, restoreText } from './privacy/index.js';
+import {
+  isGazetteerLoaded,
+  loadGazetteer,
+  maskText,
+  restoreText,
+} from './privacy/index.js';
+
+export { isGazetteerLoaded, loadGazetteer };
 
 export function mask(
   rawText: string,
@@ -18,12 +25,14 @@ export function mask(
   return {
     maskedText: result.maskedText,
     tokenMap: result.tokenMap,
+    tokenReasons: result.tokenReasons,
     suggestions: result.findings.map((finding) => ({
       start: finding.start,
       end: finding.end,
       value: finding.original,
       type: finding.type === 'URL' ? 'LINK' : finding.type,
     })),
+    ambiguousSuggestions: result.ambiguousSuggestions,
   };
 }
 

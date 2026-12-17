@@ -120,4 +120,31 @@ describe('findFlags', () => {
       expect(flags[1].kind).toBe('contradiction');
     });
   });
+
+  describe('Hinglish open-ended scope and contradictions', () => {
+    it('flags aur bhi, wagairah, jitne chahiye, jaisa amazon lekin simple, and unlimited changes', () => {
+      expect(findFlags('menu, gallery, aur bhi chahiye')[0].kind).toBe('open_ended');
+      expect(findFlags('photo, video wagairah dal dena')[0].kind).toBe('open_ended');
+      expect(findFlags('jitne chahiye utne pages bana dena')[0].kind).toBe('open_ended');
+      expect(findFlags('jaisa amazon lekin simple chahiye')[0]).toMatchObject({
+        kind: 'open_ended',
+        why: 'Vague comparison',
+      });
+      expect(findFlags('design me unlimited changes milenge na')[0].kind).toBe('open_ended');
+    });
+
+    it('detects Hinglish contradictions safely across word boundaries', () => {
+      const onePageBlog = findFlags('ek page ka website chahiye aur blog bhi');
+      expect(onePageBlog[0]).toMatchObject({
+        kind: 'contradiction',
+        quote: ['ek page', 'blog'],
+      });
+
+      const noLoginAccounts = findFlags('login nahi chahiye par accounts hone chahiye');
+      expect(noLoginAccounts[0]).toMatchObject({
+        kind: 'contradiction',
+        quote: ['login nahi', 'accounts'],
+      });
+    });
+  });
 });

@@ -4,7 +4,10 @@ import {
   type AnalysisStatus,
   type PipelineStage,
 } from '../../lib/logic/pipeline';
+import { detectInputLanguage } from '../../lib/logic/languageDetect';
+import { clampCodePoints, countCodePoints } from '../../lib/logic/normalize';
 import type { MaskResult } from '../../types';
+import { splitMaskedPreviewSegments } from './maskedPreviewSegments';
 import {
   ArrowRightIcon,
   ChecklistIcon,
@@ -34,6 +37,7 @@ interface ScreenOneProps {
   onSelectText: (value: string) => void;
   onToggleMaskAmounts: (checked: boolean) => void;
   onHideSelectedText: () => void;
+  onHideAmbiguousValue?: (value: string) => void;
   onToggleRevealToken: (token: string) => void;
   onRemoveCustomValue: (value: string) => void;
   onAnalyze: () => void;
@@ -50,6 +54,9 @@ const ERROR_TITLES: Record<
   'timed-out': 'Timed out',
   failed: 'Failed',
 };
+
+export const HINGLISH_SAMPLE_MESSAGE =
+  'Namaste, mera naam Rohit Verma hai. Hamari bakery ke liye ek website banana hai jaldi. Menu, photo gallery aur contact form chahiye, colours dark aur premium type rakhna. Budget flexible hai aur 3 revisions tak theek hai. 9876543210 pe WhatsApp ya call karna.';
 
 export function ScreenOne({
   rawText,
@@ -71,6 +78,7 @@ export function ScreenOne({
   onSelectText,
   onToggleMaskAmounts,
   onHideSelectedText,
+  onHideAmbiguousValue,
   onToggleRevealToken,
   onRemoveCustomValue,
   onAnalyze,
@@ -96,6 +104,7 @@ export function ScreenOne({
   const showOutcome = !loading && effectiveStatus !== 'idle';
   const showManualFallback =
     effectiveStatus === 'failed' || effectiveStatus === 'timed-out';
+  const detectedLanguage = detectInputLanguage(rawText);
 
   return (
     <div className="screen-one">
@@ -116,27 +125,44 @@ export function ScreenOne({
         <div className="two-col-grid screen-one-grid">
           <section className="panel screen-one-panel" aria-labelledby="input-heading">
             <h2 id="input-heading" className="panel-title">Client message</h2>
-            <label className="field-label" htmlFor="client-request">
-              Paste or write the client request
-            </label>
+            <div className="field-label-row">
+              <label className="field-label" htmlFor="client-request">
+                Paste or write the client request
+              </label>
+              <button
+                className="btn btn-link btn-compact"
+                disabled={loading}
+                onClick={() => onChangeRawText(HINGLISH_SAMPLE_MESSAGE)}
+                type="button"
+              >
+                Try a Hinglish sample
+              </button>
+            </div>
             <textarea
               id="client-request"
               className="text-input screen-one-textarea"
               disabled={loading}
-              maxLength={maxLength}
-              onChange={(event) => onChangeRawText(event.target.value)}
+              onChange={(event) => onChangeRawText(clampCodePoints(event.target.value, maxLength))}
               onSelect={(event) => {
                 const { selectionStart, selectionEnd } = event.currentTarget;
                 onSelectText(rawText.slice(selectionStart, selectionEnd));
               }}
-              placeholder="Paste an email, chat message, or project request."
+              placeholder='Paste an email, chat message, or project request — e.g. "bhai mera naam Rohit hai, cafe ka website banana hai jaldi."'
               rows={10}
               value={rawText}
             />
             <div className="input-meta">
-              <span className="tabular-nums">
-                {rawText.length.toLocaleString()} / {maxLength.toLocaleString()} characters
-              </span>
+              <div className="input-meta-left">
+                <span className="tabular-nums">
+                  {countCodePoints(rawText).toLocaleString()} / {maxLength.toLocaleString()} characters
+                </span>
+                <span
+                  aria-label="Detected message language"
+                  className={`question-tier-tag ${detectedLanguage === 'hinglish' ? 'is-tier-assume' : 'is-tier-should'}`}
+                >
+                  {detectedLanguage === 'hinglish' ? 'Hinglish detected' : 'English'}
+                </span>
+              </div>
               <label className="checkbox-label" htmlFor="mask-amounts-toggle">
                 <input
                   id="mask-amounts-toggle"
@@ -171,8 +197,36 @@ export function ScreenOne({
               Only this masked text is sent for analysis. Select text on the left to hide it, or click a hidden value below to unhide it locally.
             </p>
             <pre className="preview-box screen-one-preview" aria-live="polite">
-              {requestMask.maskedText || 'The masked preview will appear here as you type.'}
+              {requestMask.maskedText
+                ? (requestMask.ambiguousSuggestions && requestMask.ambiguousSuggestions.length > 0
+                    ? splitMaskedPreviewSegments(
+                        requestMask.maskedText,
+                        requestMask.ambiguousSuggestions,
+                      ).map((segment, index) => (
+                        segment.isAmbiguousSuggestion ? (
+                          <button
+                            key={`${segment.text}-${index}`}
+                            type="button"
+                            className="ambiguous-suggestion"
+                            disabled={loading}
+                            title={`Click to hide "${segment.text}"`}
+                            aria-label={`Hide possible name: ${segment.text}`}
+                            onClick={() => onHideAmbiguousValue?.(segment.text)}
+                          >
+                            {segment.text}
+                          </button>
+                        ) : (
+                          segment.text
+                        )
+                      ))
+                    : requestMask.maskedText)
+                : 'The masked preview will appear here as you type.'}
             </pre>
+            {requestMask.ambiguousSuggestions && requestMask.ambiguousSuggestions.length > 0 && (
+              <p className="quiet-text ambiguous-hint">
+                Underlined words might be names — click one to hide it before analyzing.
+              </p>
+            )}
 
             <div className="hidden-values-section">
               <h3 className="subsection-title">Hidden values ({tokenEntries.length})</h3>
@@ -181,6 +235,9 @@ export function ScreenOne({
                   {tokenEntries.map(([token, value]) => {
                     const revealed = revealedTokens.has(token);
                     const isCustom = token.startsWith('[[CUSTOM_') && customValues.includes(value);
+                    const reason =
+                      requestMask.tokenReasons?.[token] ??
+                      requestMask.suggestions.find((suggestion) => suggestion.value === value)?.reason;
                     return (
                       <li className="hidden-item" key={token}>
                         <button
@@ -188,12 +245,16 @@ export function ScreenOne({
                           className={`btn btn-secondary chip-btn${revealed ? ' is-revealed' : ''}`}
                           disabled={loading}
                           onClick={() => onToggleRevealToken(token)}
+                          title={reason}
                           type="button"
                         >
                           {revealed ? <EyeIcon /> : <EyeOffIcon />}
                           <span className="chip-type">{token.slice(2, token.indexOf('_'))}</span>
                           <span>{revealed ? value : 'Hidden — click to unhide'}</span>
                         </button>
+                        {reason && (
+                          <span className="quiet-text chip-reason">{reason}</span>
+                        )}
                         {isCustom && (
                           <button
                             className="btn btn-link"

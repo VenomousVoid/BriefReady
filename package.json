@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:hinglish:mask": "node eval/hinglish/eval-mask.mjs",
+    "eval:hinglish:extract": "node eval/hinglish/eval-extract.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

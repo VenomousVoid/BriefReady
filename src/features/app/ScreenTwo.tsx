@@ -9,6 +9,7 @@ import {
   isDeferredItem,
 } from '../../lib/logic/itemClassification';
 import { normalizeQuote } from '../../lib/logic/normalize';
+import { isMostlyDevanagari } from '../../lib/logic/languageDetect';
 import { QUESTION_TIER_LABELS } from '../../lib/logic/questions';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
@@ -141,7 +142,7 @@ function getBriefRowDisplay(item: AuditItem): BriefRowDisplay {
 }
 
 export function OriginalRequest({ text }: { text: string }) {
-  return <p className="original-text">{text}</p>;
+  return <p className="original-text" lang={isMostlyDevanagari(text) ? 'hi' : undefined}>{text}</p>;
 }
 
 function scrollIntoViewRespectingMotion(element: HTMLElement | null) {
@@ -687,6 +688,19 @@ export function ScreenTwo({
 
                     {isTimeline && (
                       <div className="date-input-group">
+                        {question.suggestedDate && (
+                          <button
+                            aria-pressed={selected === question.suggestedDate}
+                            className={`btn btn-option${selected === question.suggestedDate ? ' is-selected' : ''}`}
+                            onClick={() => onSelectDraftAnswer(question.id, question.suggestedDate!)}
+                            type="button"
+                          >
+                            {selected === question.suggestedDate ? <CheckIcon /> : <CircleIcon />}
+                            <span>
+                              Assumed from &ldquo;{question.suggestedDateLabel}&rdquo;: {question.suggestedDate} (confirm with client)
+                            </span>
+                          </button>
+                        )}
                         <label className="field-label" htmlFor={`date-${question.id}`}>
                           Or enter a target date
                         </label>
@@ -940,7 +954,13 @@ function AuditGroup({
                         </p>
                       )}
                       {item.quote?.trim() ? (
-                        <blockquote className="item-quote">{item.quote.trim()}</blockquote>
+                        <blockquote className="item-quote">
+                          {isMostlyDevanagari(item.quote.trim()) ? (
+                            <span lang="hi">{item.quote.trim()}</span>
+                          ) : (
+                            item.quote.trim()
+                          )}
+                        </blockquote>
                       ) : (
                         <p className="quiet-text">No direct quote in message.</p>
                       )}

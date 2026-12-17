@@ -4,7 +4,9 @@ import {
   type AnalysisStatus,
   type PipelineStage,
 } from '../../lib/logic/pipeline';
+import { clampCodePoints } from '../../lib/logic/normalize';
 import type { MaskResult } from '../../types';
+import { splitMaskedPreviewSegments } from './maskedPreviewSegments';
 import {
   CheckIcon,
   EyeIcon,
@@ -20,6 +22,7 @@ interface ReplyDialogProps {
   maxLength: number;
   replyMask: MaskResult;
   revealedReplyTokens: Set<string>;
+  replyCustomValues?: string[];
   selectedReplyText: string;
   loading: boolean;
   replyStatus?: AnalysisStatus;
@@ -30,6 +33,8 @@ interface ReplyDialogProps {
   onChangeReplyText: (value: string) => void;
   onSelectReplyText: (value: string) => void;
   onHideSelectedReplyText: () => void;
+  onHideAmbiguousValue?: (value: string) => void;
+  onRemoveCustomReplyValue?: (value: string) => void;
   onToggleRevealReplyToken: (token: string) => void;
   onSubmit: (answersOnly?: boolean) => void;
   onCancelAnalysis?: () => void;
@@ -51,6 +56,7 @@ export function ReplyDialog({
   maxLength,
   replyMask,
   revealedReplyTokens,
+  replyCustomValues = [],
   selectedReplyText,
   loading,
   replyStatus,
@@ -61,6 +67,8 @@ export function ReplyDialog({
   onChangeReplyText,
   onSelectReplyText,
   onHideSelectedReplyText,
+  onHideAmbiguousValue,
+  onRemoveCustomReplyValue,
   onToggleRevealReplyToken,
   onSubmit,
   onCancelAnalysis,
@@ -172,8 +180,7 @@ export function ReplyDialog({
         id="client-reply"
         className="text-input"
         disabled={loading}
-        maxLength={maxLength}
-        onChange={(event) => onChangeReplyText(event.target.value)}
+        onChange={(event) => onChangeReplyText(clampCodePoints(event.target.value, maxLength))}
         onSelect={(event) => {
           const { selectionStart, selectionEnd } = event.currentTarget;
           onSelectReplyText(replyText.slice(selectionStart, selectionEnd));
@@ -201,14 +208,49 @@ export function ReplyDialog({
       <div className="reply-preview-section">
         <h3 className="subsection-title">Masked reply preview</h3>
         <pre className="preview-box" aria-live="polite">
-          {replyMask.maskedText || 'The masked reply preview will appear here.'}
+          {replyMask.maskedText
+            ? (replyMask.ambiguousSuggestions && replyMask.ambiguousSuggestions.length > 0
+                ? splitMaskedPreviewSegments(
+                    replyMask.maskedText,
+                    replyMask.ambiguousSuggestions,
+                  ).map((segment, index) => (
+                    segment.isAmbiguousSuggestion ? (
+                      <button
+                        key={`${segment.text}-${index}`}
+                        type="button"
+                        className="ambiguous-suggestion"
+                        disabled={loading}
+                        title={`Click to hide "${segment.text}"`}
+                        aria-label={`Hide possible name: ${segment.text}`}
+                        onClick={() => onHideAmbiguousValue?.(segment.text)}
+                      >
+                        {segment.text}
+                      </button>
+                    ) : (
+                      segment.text
+                    )
+                  ))
+                : replyMask.maskedText)
+            : 'The masked reply preview will appear here.'}
         </pre>
+        {replyMask.ambiguousSuggestions && replyMask.ambiguousSuggestions.length > 0 && (
+          <p className="quiet-text ambiguous-hint">
+            Underlined words might be names — click one to hide it before submitting.
+          </p>
+        )}
       </div>
 
       {tokenEntries.length > 0 && (
         <ul className="hidden-list">
           {tokenEntries.map(([token, value]) => {
             const revealed = revealedReplyTokens.has(token);
+            const isCustom =
+              token.startsWith('[[CUSTOM_') &&
+              replyCustomValues.includes(value) &&
+              Boolean(onRemoveCustomReplyValue);
+            const reason =
+              replyMask.tokenReasons?.[token] ??
+              replyMask.suggestions.find((suggestion) => suggestion.value === value)?.reason;
             return (
               <li className="hidden-item" key={token}>
                 <button
@@ -216,12 +258,27 @@ export function ReplyDialog({
                   className={`btn btn-secondary chip-btn${revealed ? ' is-revealed' : ''}`}
                   disabled={loading}
                   onClick={() => onToggleRevealReplyToken(token)}
+                  title={reason}
                   type="button"
                 >
                   {revealed ? <EyeIcon /> : <EyeOffIcon />}
                   <span className="chip-type">{token.slice(2, token.indexOf('_'))}</span>
                   <span>{revealed ? value : 'Hidden — click to unhide'}</span>
                 </button>
+                {reason && (
+                  <span className="quiet-text chip-reason">{reason}</span>
+                )}
+                {isCustom && (
+                  <button
+                    className="btn btn-link"
+                    disabled={loading}
+                    onClick={() => onRemoveCustomReplyValue?.(value)}
+                    type="button"
+                  >
+                    <XIcon />
+                    <span>Remove hide</span>
+                  </button>
+                )}
               </li>
             );
           })}

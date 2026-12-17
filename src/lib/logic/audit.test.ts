@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { audit } from './audit';
+import { buildQuestions } from './questions';
+import {
+  BUDGET_OPTIONS,
+  STYLE_OPTIONS,
+  TIMELINE_OPTIONS,
+  matchVague,
+} from './vagueWords';
 import { extractResponse } from '../../fixtures/cafe';
 
 describe('audit', () => {
@@ -119,5 +126,42 @@ describe('audit', () => {
     const contentField = items.find((i) => i.field === 'content');
     expect(contentField?.title).toBe('Text and images');
     expect(contentField?.label).toBe('Missing');
+  });
+
+  it('matches all Hinglish and Devanagari vague-word phrase families and maps them to existing option sets', () => {
+    for (const phrase of ['jaldi', 'jldi', 'jaldee', 'jaldi se', 'turant', 'abhi ke abhi', 'urgent', 'asap', 'जल्दी']) {
+      expect(matchVague(phrase)?.field).toBe('timeline');
+    }
+
+    for (const phrase of ['modern type', 'mast sa', 'sundar sa', 'professional sa', 'clean sa', 'एकदम मॉडर्न']) {
+      expect(matchVague(phrase)?.field).toBe('style');
+    }
+
+    for (const phrase of ['simple rakhna', 'thoda simple', 'ekdum simple', 'basic', 'सिंपल']) {
+      const matched = matchVague(phrase);
+      expect(matched?.field).toBe('style');
+      expect(matched?.options).toEqual(['Few pages', 'Minimal design', 'Easy for me to update myself']);
+    }
+
+    for (const phrase of ['budget flexible hai', 'budget ki tension nahi', 'jo bhi lagega', 'dekh lenge', 'kam budget']) {
+      expect(matchVague(phrase)?.field).toBe('budget');
+    }
+
+    const items = audit({
+      projectType: 'website',
+      items: [
+        { id: 'tl', category: 'date', field: 'timeline', text: 'Jldi se chahiye', quote: 'jaldee se chahiye', unclear: false },
+        { id: 'st', category: 'constraint', field: 'style', text: 'Sundar sa style', quote: 'sundar sa rakhna', unclear: false },
+        { id: 'bg', category: 'constraint', field: 'budget', text: 'Jo bhi lagega', quote: 'jo bhi lagega dekh lenge', unclear: false },
+      ],
+    });
+    expect(items.find((i) => i.id === 'tl')?.label).toBe('Unclear');
+    expect(items.find((i) => i.id === 'st')?.label).toBe('Unclear');
+    expect(items.find((i) => i.id === 'bg')?.label).toBe('Unclear');
+
+    const questions = buildQuestions(items);
+    expect(questions.find((q) => q.fieldId === 'timeline')?.options).toEqual(TIMELINE_OPTIONS);
+    expect(questions.find((q) => q.fieldId === 'style')?.options).toEqual(STYLE_OPTIONS);
+    expect(questions.find((q) => q.fieldId === 'budget')?.options).toEqual(BUDGET_OPTIONS);
   });
 });

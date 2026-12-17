@@ -1016,4 +1016,238 @@ describe('Two-screen UI rendering', () => {
     );
     expect(todoWithUndoMarkup).toContain('Undo assumption: Text and images');
   });
+
+  it('renders clickable underlined ambiguous name suggestions in ScreenOne and ReplyDialog', () => {
+    const screenOneMarkup = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        rawText: 'sagar wants kamal photos for [[PERSON_1]].',
+        maxLength: 5000,
+        maskAmounts: false,
+        requestMask: {
+          maskedText: 'sagar wants kamal photos for [[PERSON_1]].',
+          tokenMap: { '[[PERSON_1]]': 'rohit' },
+          suggestions: [],
+          ambiguousSuggestions: [
+            { value: 'sagar', type: 'PERSON', start: 0, end: 5 },
+            { value: 'kamal', type: 'PERSON', start: 12, end: 17 },
+          ],
+        },
+        revealedTokens: new Set<string>(),
+        customValues: [],
+        selectedText: '',
+        loading: false,
+        progressStage: 'reading',
+        error: '',
+        rateLimited: false,
+        manualNotes: '',
+        onChangeRawText: () => {},
+        onSelectText: () => {},
+        onToggleMaskAmounts: () => {},
+        onHideSelectedText: () => {},
+        onHideAmbiguousValue: () => {},
+        onToggleRevealToken: () => {},
+        onRemoveCustomValue: () => {},
+        onAnalyze: () => {},
+        onCancel: () => {},
+        onChangeManualNotes: () => {},
+        onContinueManually: () => {},
+      }),
+    );
+
+    expect(screenOneMarkup).toContain('<button type="button" class="ambiguous-suggestion"');
+    expect(screenOneMarkup).toContain('Hide possible name: sagar');
+    expect(screenOneMarkup).toContain('Hide possible name: kamal');
+    expect(screenOneMarkup).toContain('[[PERSON_1]]');
+    expect(screenOneMarkup).toContain('Underlined words might be names');
+
+    const replyMarkup = renderToStaticMarkup(
+      createElement(ReplyDialog, {
+        open: true,
+        replyText: 'sunny will confirm later.',
+        maxLength: 5000,
+        replyMask: {
+          maskedText: 'sunny will confirm later.',
+          tokenMap: {},
+          suggestions: [],
+          ambiguousSuggestions: [{ value: 'sunny', type: 'PERSON', start: 0, end: 5 }],
+        },
+        revealedReplyTokens: new Set<string>(),
+        selectedReplyText: '',
+        loading: false,
+        progressStage: 'reading',
+        error: '',
+        rateLimited: false,
+        returnFocusTo: { current: null },
+        onChangeReplyText: () => {},
+        onSelectReplyText: () => {},
+        onHideSelectedReplyText: () => {},
+        onHideAmbiguousValue: () => {},
+        onToggleRevealReplyToken: () => {},
+        onSubmit: () => {},
+        onClose: () => {},
+      }),
+    );
+
+    expect(replyMarkup).toContain('class="ambiguous-suggestion"');
+    expect(replyMarkup).toContain('Hide possible name: sunny');
+  });
+
+  it('renders Stage 4 Hinglish controls, language chip, masking reason hints, fallback states, and lang="hi" Devanagari quotes', async () => {
+    const { HINGLISH_SAMPLE_MESSAGE } = await import('./ScreenOne');
+    const { buildBrief } = await import('../../lib/brief/buildBrief');
+
+    const englishScreenOne = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        rawText: 'Need a modern cafe website with 5 pages.',
+        maxLength: 5000,
+        maskAmounts: false,
+        requestMask: { maskedText: 'Need a modern cafe website with 5 pages.', tokenMap: {}, suggestions: [] },
+        revealedTokens: new Set<string>(),
+        customValues: [],
+        selectedText: '',
+        loading: false,
+        progressStage: 'reading',
+        error: '',
+        rateLimited: false,
+        manualNotes: '',
+        onChangeRawText: () => {},
+        onSelectText: () => {},
+        onToggleMaskAmounts: () => {},
+        onHideSelectedText: () => {},
+        onToggleRevealToken: () => {},
+        onRemoveCustomValue: () => {},
+        onAnalyze: () => {},
+        onCancel: () => {},
+        onChangeManualNotes: () => {},
+        onContinueManually: () => {},
+      }),
+    );
+
+    expect(englishScreenOne).toContain('Try a Hinglish sample');
+    expect(englishScreenOne).toContain('bhai mera naam Rohit hai');
+    expect(englishScreenOne).toContain('>English<');
+    expect(englishScreenOne).toContain('40 / 5,000 characters');
+
+    const hinglishScreenOne = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        rawText: HINGLISH_SAMPLE_MESSAGE,
+        maxLength: 5000,
+        maskAmounts: false,
+        requestMask: {
+          maskedText: 'Namaste, mera naam [[PERSON_1]] hai...',
+          tokenMap: { '[[PERSON_1]]': 'Rohit Verma', '[[PHONE_1]]': '9876543210' },
+          tokenReasons: {
+            '[[PERSON_1]]': 'matched cue: mera naam',
+            '[[PHONE_1]]': 'phone pattern',
+          },
+          suggestions: [],
+        },
+        revealedTokens: new Set<string>(),
+        customValues: [],
+        selectedText: '',
+        loading: false,
+        requestStatus: 'failed',
+        progressStage: 'reading',
+        error: 'Extraction failed.',
+        rateLimited: false,
+        manualNotes: 'फोटो गैलरी चाहिए',
+        onChangeRawText: () => {},
+        onSelectText: () => {},
+        onToggleMaskAmounts: () => {},
+        onHideSelectedText: () => {},
+        onToggleRevealToken: () => {},
+        onRemoveCustomValue: () => {},
+        onAnalyze: () => {},
+        onCancel: () => {},
+        onChangeManualNotes: () => {},
+        onContinueManually: () => {},
+      }),
+    );
+
+    expect(hinglishScreenOne).toContain('>Hinglish detected<');
+    expect(hinglishScreenOne).toContain('title="matched cue: mera naam"');
+    expect(hinglishScreenOne).toContain('matched cue: mera naam');
+    expect(hinglishScreenOne).toContain('phone pattern');
+    // Error, Retry, and manual fallback still render cleanly with Hinglish/Devanagari input
+    expect(hinglishScreenOne).toContain('Retry');
+    expect(hinglishScreenOne).toContain('Continue manually');
+    expect(hinglishScreenOne).toContain('फोटो गैलरी चाहिए');
+
+    const devanagariItems: AuditItem[] = [
+      {
+        id: 'website',
+        field: 'website',
+        title: 'Website',
+        label: 'Confirmed',
+        value: 'School website',
+        quote: 'अपने स्कूल के लिए एक वेबसाइट चाहिए',
+        source: 'request',
+      },
+      {
+        id: 'timeline',
+        field: 'timeline',
+        title: 'Timeline',
+        label: 'Unclear',
+        value: 'अगले महीने तक चाहिए (assumed target: 2027-01-17 — please confirm)',
+        quote: 'अगले महीने तक चाहिए',
+        source: 'request',
+      },
+    ];
+    const timelineQuestion: Question[] = [
+      {
+        id: 'timeline',
+        fieldId: 'timeline',
+        text: 'When do you need it?',
+        options: ['Within 1 week', '2-3 weeks'],
+        tier: 'must',
+        suggestedDate: '2027-01-17',
+        suggestedDateLabel: 'अगले महीने',
+      },
+    ];
+
+    const screenTwoDevanagari = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        rawText: 'अपने स्कूल के लिए एक वेबसाइट चाहिए। अगले महीने तक चाहिए।',
+        isSampleMode: false,
+        manualFallback: false,
+        includeQuotesWhenCopying: true,
+        visibleAuditItems: devanagariItems,
+        pendingQuestions: timelineQuestion,
+        itemChanges: {},
+        tokenMap: {},
+        draftAnswers: {},
+        otherDrafts: {},
+        readinessResult: { score: 50, settled: 1, total: 2, blockers: [] },
+        flags: [],
+        extractResponse: { projectType: 'website', items: [] },
+        scopeChanges: [],
+        briefCopied: false,
+        questionsCopied: false,
+        copyError: '',
+        replyButtonRef: { current: null },
+        onStartOver: () => {},
+        onToggleIncludeQuotesWhenCopying: () => {},
+        onCopyBrief: () => {},
+        onCopyQuestions: () => {},
+        onSelectDraftAnswer: () => {},
+        onChangeOtherDraft: () => {},
+        onUseAssumption: () => {},
+        onOpenReply: () => {},
+      }),
+    );
+
+    expect(screenTwoDevanagari).toContain('<span lang="hi">अपने स्कूल के लिए एक वेबसाइट चाहिए</span>');
+    expect(screenTwoDevanagari).toContain('<p class="original-text" lang="hi">');
+    expect(screenTwoDevanagari).toContain('Assumed from “अगले महीने”: 2027-01-17');
+
+    // Clipboard outputs retain Devanagari verbatim
+    const copiedBrief = buildBrief(devanagariItems, { includeQuotes: true });
+    expect(copiedBrief).toContain('अपने स्कूल के लिए एक वेबसाइट चाहिए');
+    const copiedQuestions = buildClientMessage(
+      [{ id: 'q1', fieldId: 'other', text: 'क्या फोटो गैलरी चाहिए?', options: ['हाँ', 'नहीं'], tier: 'should' }],
+      {},
+    );
+    expect(copiedQuestions).toContain('क्या फोटो गैलरी चाहिए?');
+  });
 });
+

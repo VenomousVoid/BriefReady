@@ -274,3 +274,58 @@ describe('FIELD_IDS synchronization', () => {
     }
   });
 });
+
+describe('Stage 1 Hinglish prompt and Unicode length cap', () => {
+  it('counts Unicode code points for the 5,000-character cap (Devanagari and surrogate pairs)', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'gemini-4-hydrogen';
+    mockGeminiSuccess();
+
+    // 4900 Devanagari chars + 100 2-unit emojis = 5000 code points (5100 UTF-16 code units)
+    const atLimit = 'अ'.repeat(4900) + '🙏'.repeat(100);
+    expect(atLimit.length).toBe(5100);
+
+    const accepted = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.210' },
+      body: { maskedText: atLimit },
+    }, accepted.response);
+    expect(accepted.state.status).toBe(200);
+
+    const overLimit = `${atLimit}ब`; // 5001 code points
+    const rejected = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.211' },
+      body: { maskedText: overLimit },
+    }, rejected.response);
+    expect(rejected.state.status).toBe(413);
+    expect(rejected.state.body).toEqual({ error: { code: 'INPUT_TOO_LONG' } });
+  });
+
+  it('includes Hinglish/Devanagari verbatim quote rules and 3 few-shot examples in systemInstruction', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'gemini-4-hydrogen';
+    mockGeminiSuccess();
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.212' },
+      body: { maskedText: 'cafe ka website banana hai jaldi' },
+    }, response);
+
+    expect(state.status).toBe(200);
+    const call = generateContentMock.mock.calls[0]?.[0] as {
+      config?: { systemInstruction?: string };
+    };
+    const instruction = call?.config?.systemInstruction ?? '';
+
+    expect(instruction).toContain('romanized Hindi (Hinglish), Devanagari, or a mix');
+    expect(instruction).toContain('Never translate, transliterate');
+    expect(instruction).toContain('cafe ka website banana hai');
+    expect(instruction).toContain('अपने स्कूल के लिए एक वेबसाइट चाहिए');
+    expect(instruction).toContain('3 revisions tak theek hai');
+  });
+});

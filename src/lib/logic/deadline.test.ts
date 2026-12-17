@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { audit } from './audit';
-import { hasConfirmedDateOrDuration, isTimelineItemConfirmed } from './deadline';
+import {
+  hasConfirmedDateOrDuration,
+  isTimelineItemConfirmed,
+  parseHinglishRelativeDate,
+} from './deadline';
 import { mergeReplyItems, parseReply } from './parseReply';
 import { buildQuestions } from './questions';
 
@@ -15,6 +19,9 @@ describe('deadline validation', () => {
     expect(hasConfirmedDateOrDuration('Within 1 week (rush pricing)')).toBe(true);
     expect(hasConfirmedDateOrDuration('2-3 weeks')).toBe(true);
     expect(hasConfirmedDateOrDuration('About a month')).toBe(true);
+    expect(hasConfirmedDateOrDuration('15 jan tak')).toBe(true);
+    expect(hasConfirmedDateOrDuration('15 January ko')).toBe(true);
+    expect(hasConfirmedDateOrDuration('१५ जनवरी तक')).toBe(true);
 
     expect(hasConfirmedDateOrDuration('')).toBe(false);
     expect(hasConfirmedDateOrDuration('Quickly')).toBe(false);
@@ -128,5 +135,56 @@ describe('deadline validation', () => {
     );
     expect(concreteReply.updatedItems[0].label).toBe('Confirmed');
     expect(concreteReply.answeredQuestions).toHaveLength(1);
+  });
+
+  it('parses relative Hinglish phrases into suggested dates from today without marking timeline Confirmed', () => {
+    const today = new Date(2026, 11, 17); // Dec 17, 2026 (Thursday)
+
+    expect(parseHinglishRelativeDate('agle hafte chahiye', today)?.suggestedDate).toBe('2026-12-24');
+    expect(parseHinglishRelativeDate('is hafte de dena', today)?.suggestedDate).toBe('2026-12-20');
+    expect(parseHinglishRelativeDate('agle mahine tak', today)?.suggestedDate).toBe('2027-01-17');
+    expect(parseHinglishRelativeDate('5 din mein chahiye', today)?.suggestedDate).toBe('2026-12-22');
+    expect(parseHinglishRelativeDate('2 hafte mein chahiye', today)?.suggestedDate).toBe('2026-12-31');
+
+    for (const phrase of ['agle hafte', 'is hafte', 'agle mahine', '5 din mein', '2 hafte mein']) {
+      expect(hasConfirmedDateOrDuration(phrase)).toBe(false);
+      const audited = audit(
+        {
+          projectType: 'website',
+          items: [{ id: 'tl', field: 'timeline', category: 'date', text: phrase, quote: phrase, unclear: false }],
+        },
+        today,
+      );
+      const tlItem = audited.find((i) => i.field === 'timeline');
+      expect(tlItem?.label).toBe('Unclear');
+      expect(isTimelineItemConfirmed(tlItem!)).toBe(false);
+
+      const tlQuestion = buildQuestions(audited, today).find((q) => q.fieldId === 'timeline');
+      expect(tlQuestion?.tier).toBe('must');
+      expect(tlQuestion?.suggestedDate).toBe(parseHinglishRelativeDate(phrase, today)?.suggestedDate);
+    }
+  });
+
+  it('never parses "kal" or "parso" or unknown phrases into dates and always falls through to a question', () => {
+    const today = new Date(2026, 11, 17);
+
+    for (const ambiguous of ['kal', 'kal tak', 'parso', 'कल', 'परसों', 'diwali ke baad', 'jab ready ho']) {
+      expect(parseHinglishRelativeDate(ambiguous, today)).toBeUndefined();
+      expect(hasConfirmedDateOrDuration(ambiguous)).toBe(false);
+
+      const audited = audit(
+        {
+          projectType: 'website',
+          items: [{ id: 'tl', field: 'timeline', category: 'date', text: ambiguous, quote: ambiguous, unclear: false }],
+        },
+        today,
+      );
+      const tlItem = audited.find((i) => i.field === 'timeline');
+      expect(tlItem?.label).toBe('Unclear');
+
+      const tlQuestion = buildQuestions(audited, today).find((q) => q.fieldId === 'timeline');
+      expect(tlQuestion?.tier).toBe('must');
+      expect(tlQuestion?.suggestedDate).toBeUndefined();
+    }
   });
 });

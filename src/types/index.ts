@@ -3,12 +3,14 @@ export type TokenType =
   | 'COMPANY' | 'AMOUNT' | 'ADDRESS' | 'LINK'
   | 'PAN' | 'AADHAAR' | 'CARD' | 'GSTIN' | 'IFSC' | 'CUSTOM';
 
-export interface MaskSuggestion { start: number; end: number; value: string; type: TokenType; }
+export interface MaskSuggestion { start: number; end: number; value: string; type: TokenType; reason?: string; }
 
 export interface MaskResult {
   maskedText: string;
   tokenMap: Record<string, string>; // "[[PHONE_1]]" -> original. Never sent to the server.
+  tokenReasons?: Record<string, string>; // UI hint only; never sent to the server.
   suggestions: MaskSuggestion[];    // offsets in the original text
+  ambiguousSuggestions?: MaskSuggestion[]; // unmasked ambiguous words the user can accept
 }
 
 export interface ExtractRequest { maskedText: string; }
@@ -54,4 +56,6 @@ export interface Question {
   tier: Tier;
   assumption?: string;
   answer?: string;
+  suggestedDate?: string;
+  suggestedDateLabel?: string;
 }
