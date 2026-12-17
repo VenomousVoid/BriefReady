@@ -26,6 +26,8 @@ import { serializeTokenMap } from '../lib/briefs/tokenMapStorage';
 import { hasConfirmedDeadline, type TodoTask } from '../lib/brief/buildPlan';
 import { buildQuestions } from '../lib/logic/questions';
 import type { ScopeDiffItem } from '../lib/logic/scopeDiff';
+import type { BriefVersion } from '../types/contracts';
+import { clearActiveGuestBriefVersions, loadGuestBriefVersions, saveGuestBriefVersions, validateBriefVersions, versionItemToAuditItem } from '../lib/briefs/scopeHistory';
 import type {
   AuditItem,
   ExtractResponse,
@@ -44,6 +46,8 @@ interface BriefContextValue {
   setExtractResponse: Dispatch<SetStateAction<ExtractResponse | null>>;
   auditItems: AuditItem[];
   setAuditItems: Dispatch<SetStateAction<AuditItem[]>>;
+  versions: BriefVersion[];
+  setVersions: Dispatch<SetStateAction<BriefVersion[]>>;
   questions: Question[];
   setQuestions: Dispatch<SetStateAction<Question[]>>;
   maskAmounts: boolean;
@@ -126,6 +130,10 @@ export function BriefProvider({ children }: { children: ReactNode }) {
   const [auditItems, setAuditItems] = useState<AuditItem[]>(
     () => initialStash?.auditItems ?? [],
   );
+  const [versions, setVersions] = useState<BriefVersion[]>(() => {
+    const stashed = validateBriefVersions(initialStash?.versions);
+    return stashed.length ? stashed : loadGuestBriefVersions();
+  });
   const [questions, setQuestions] = useState<Question[]>(
     () => initialStash?.questions ?? [],
   );
@@ -207,6 +215,28 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     clearPendingAuthState();
   }, []);
 
+  useEffect(() => {
+    if (!user && versions.length) saveGuestBriefVersions(versions);
+  }, [user, versions]);
+
+  useEffect(() => {
+    if (user || loadedFromCloud || extractResponse || auditItems.length || !versions.length) return;
+    const latest = versions[versions.length - 1];
+    const items = latest.items;
+    setAuditItems(items.map(versionItemToAuditItem));
+    setExtractResponse({
+      projectType: 'generic',
+      items: items.map((item) => ({
+        id: item.id,
+        category: item.category,
+        field: item.id.startsWith('field:') ? item.id.slice(6) : 'other',
+        text: item.text,
+        quote: item.quote,
+        unclear: item.label === 'Unclear' || item.label === 'Missing',
+      })),
+    });
+  }, [user, loadedFromCloud, extractResponse, auditItems.length, versions]);
+
   const prevUserIdRef = useRef<string | null>(user?.id ?? null);
   useEffect(() => {
     const prevUserId = prevUserIdRef.current;
@@ -223,6 +253,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setMaskResult(null);
     setExtractResponse(null);
     setAuditItems([]);
+    setVersions([]);
+    clearActiveGuestBriefVersions();
     setQuestions([]);
     setMaskAmounts(false);
     setCustomValues([]);
@@ -319,6 +351,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setMaskResult(null);
       setExtractResponse(brief.extract_response);
       setAuditItems(loadedAuditItems);
+      setVersions(validateBriefVersions(brief.versions));
       setQuestions(loadedQuestions);
       setAgreedItems(brief.agreed_items);
       setScopeChanges(brief.scope_changes);
@@ -360,6 +393,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       sampleMode,
       extractResponse,
       auditItems,
+      versions,
       agreedItems,
       questions,
       scopeChanges,
@@ -385,6 +419,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       sampleMode,
       extractResponse,
       auditItems,
+      versions,
       agreedItems,
       questions,
       scopeChanges,
@@ -414,6 +449,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setExtractResponse,
       auditItems,
       setAuditItems,
+      versions,
+      setVersions,
       questions,
       setQuestions,
       maskAmounts,
@@ -472,6 +509,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       maskResult,
       extractResponse,
       auditItems,
+      versions,
       questions,
       maskAmounts,
       customValues,

@@ -1,9 +1,13 @@
+import { useState } from 'react';
 import { buildProjectDescription, getAssumedItems } from '../../lib/brief/buildPlan';
 import { isDeferredItem } from '../../lib/logic/itemClassification';
 import type { Flag } from '../../lib/logic/flags';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse } from '../../types';
+import type { BriefVersion } from '../../types/contracts';
+import { compareBriefVersions, deriveVersionActivity } from '../../lib/briefs/scopeHistory';
+import { buildExportFilename, escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
 import { restore } from '../dhruv/privacyAdapter';
 import { ArrowLeftIcon, ArrowRightIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
@@ -16,6 +20,8 @@ interface DetailsPageProps {
   flags: Flag[];
   extractResponse: ExtractResponse | null;
   scopeChanges: ScopeDiffItem[];
+  versions?: BriefVersion[];
+  onMarkAgreed?: (versionId: string) => void;
   onBackToAnalysis: () => void;
   onViewTodo: () => void;
   onUndoAssumption?: (itemId: string) => void;
@@ -37,10 +43,27 @@ export function DetailsPage({
   flags,
   extractResponse,
   scopeChanges,
+  versions: versionsProp = [],
+  onMarkAgreed,
   onBackToAnalysis,
   onViewTodo,
   onUndoAssumption,
 }: DetailsPageProps) {
+  const versions = versionsProp;
+  const [selectedVersionId, setSelectedVersionId] = useState('');
+  const selectedVersion = versions.find((version) => version.id === selectedVersionId) ?? versions[versions.length - 1];
+  const agreedVersion = versions.find((version) => version.agreed);
+  const previousVersion = selectedVersion ? versions.find((version) => version.versionNumber === selectedVersion.versionNumber - 1) : undefined;
+  const changes = selectedVersion && agreedVersion && selectedVersion.id !== agreedVersion.id
+    ? compareBriefVersions(agreedVersion, selectedVersion)
+    : [];
+  const displayedItems = selectedVersion?.items ?? [];
+  function exportChangeRequest() {
+    if (!selectedVersion || !agreedVersion) return;
+    const body = changes.map((change) => `<li><strong>${escapeHtml(change.kind === 'new' ? 'New scope' : change.kind === 'changed' ? 'Changed' : change.kind === 'answered' ? 'Answered' : 'Already covered')}</strong>: ${escapeHtml(change.item.text || change.item.label)}<blockquote>${escapeHtml(change.item.quote)}</blockquote></li>`).join('');
+    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Change request</title><style>body{font:16px/1.5 system-ui;max-width:760px;margin:2rem auto;padding:0 1rem;color:#2f2118}li{margin:1rem 0}blockquote{border-left:3px solid #1f6b45;padding-left:1rem;color:#6b4a32}</style><h1>Scope change request</h1><p>Comparing version ${agreedVersion.versionNumber} (agreed) with version ${selectedVersion.versionNumber}.</p><ul>${body || '<li>No changes to report.</li>'}</ul></html>`;
+    triggerHtmlDownload(buildExportFilename('change-request'), html);
+  }
   const projectType = extractResponse?.projectType ?? 'generic';
   const description = buildProjectDescription(projectType, visibleAuditItems);
   const assumedItems = getAssumedItems(visibleAuditItems);
@@ -64,6 +87,30 @@ export function DetailsPage({
       <div className="screen-header-row">
         <h1 className="page-title">Project details</h1>
       </div>
+
+      {versions.length > 0 && selectedVersion && (
+        <section className="panel" aria-label="Scope history">
+          <h2 className="panel-title">Scope history</h2>
+          <div className="details-version-nav" role="group" aria-label="Brief versions">
+            {versions.map((version) => (
+              <button key={version.id} type="button" className="btn btn-secondary btn-compact" aria-pressed={selectedVersion.id === version.id} onClick={() => setSelectedVersionId(version.id)}>
+                Version {version.versionNumber}{version.agreed ? ' · Agreed' : ''}
+              </button>
+            ))}
+          </div>
+          <p className="quiet-text">{new Date(selectedVersion.createdAt).toLocaleString()} · {selectedVersion.trigger === 'initial' ? 'Initial brief' : 'Client reply'}</p>
+          {previousVersion && <ul className="detail-list">{displayedItems.map((item) => {
+            const activity = deriveVersionActivity(previousVersion, item);
+            return <li key={item.id}><strong>{item.label}{activity ? ` · ${activity}` : ''}</strong>: {item.text || 'No value recorded'}{item.quote && <blockquote>{item.quote}</blockquote>}</li>;
+          })}</ul>}
+          {!previousVersion && <p className="quiet-text">Nothing to compare yet. A new version will appear after a client reply.</p>}
+          <div className="details-version-nav">
+            {onMarkAgreed && <button type="button" className="btn btn-secondary btn-compact" onClick={() => onMarkAgreed(selectedVersion.id)}>{selectedVersion.agreed ? 'Agreed baseline' : 'Mark as agreed'}</button>}
+            {agreedVersion && selectedVersion.id !== agreedVersion.id && <button type="button" className="btn btn-secondary btn-compact" onClick={exportChangeRequest}>Export change request</button>}
+          </div>
+          {agreedVersion && selectedVersion.id !== agreedVersion.id && <section className="detail-block"><h3 className="subsection-title">Compared with agreed version {agreedVersion.versionNumber}</h3>{changes.length ? <ul className="detail-list">{changes.map((change) => <li key={change.item.id}><strong>{change.kind === 'new' ? 'New scope' : change.kind === 'changed' ? 'Changed' : change.kind === 'answered' ? 'Answered' : 'Already covered'}</strong>: {change.item.text || change.item.label}{change.item.quote && <blockquote>{change.item.quote}</blockquote>}</li>)}</ul> : <p className="quiet-text">No scope changes since the agreed version.</p>}</section>}
+        </section>
+      )}
 
       <div className="details-stack">
         <section className="panel" aria-labelledby="details-description-heading">
