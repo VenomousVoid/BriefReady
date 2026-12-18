@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBrief } from '../../context/BriefContext';
 import { isAbortError } from '../../lib/api';
+import { supabase } from '../../lib/supabase/client';
 import {
   buildBrief,
   clearBriefEdits,
@@ -53,6 +54,7 @@ import {
   raw as sampleRequest,
 } from '../../fixtures/cafe';
 import type { AuditItem, MaskResult, Question } from '../../types';
+import type { ClientAnswer, ShareQuestion } from '../../types/contracts';
 import { buildClientMessage, computeItemChanges } from './clientMessage';
 import { DetailsPage } from './DetailsPage';
 import { ReplyDialog } from './ReplyDialog';
@@ -150,6 +152,19 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [replyStatus, setReplyStatus] = useState<AnalysisStatus>('idle');
   const [replyError, setReplyError] = useState('');
   const [replyRateLimited, setReplyRateLimited] = useState(false);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase || !user) {
+      setSessionToken(null);
+      return;
+    }
+    
+    void (async () => {
+      const { data } = await supabase.auth.getSession();
+      setSessionToken(data?.session?.access_token ?? null);
+    })();
+  }, [user]);
 
   const [briefCopied, setBriefCopied] = useState(false);
   const [questionsCopied, setQuestionsCopied] = useState(false);
@@ -616,6 +631,114 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       delete copy[targetId];
       return copy;
     });
+  }
+
+  async function handleMergeClientAnswers(
+    linkId: string,
+    clientAnswers: ClientAnswer[],
+    storedQuestions: ShareQuestion[],
+  ) {
+    if (!user || !extractResponse || !submittedTokenMap) return;
+
+    try {
+      const questionMap = new Map(questions.map((q) => [q.id, q]));
+      const answerMap = new Map(clientAnswers.map((a) => [a.questionId, a]));
+
+      let replyText = '';
+      for (const shareQ of storedQuestions) {
+        const answer = answerMap.get(shareQ.id);
+        if (!answer) continue;
+
+        const originalQ = questionMap.get(shareQ.id);
+        if (!originalQ) continue;
+
+        if (answer.notSure) {
+          replyText += `${originalQ.fieldId}: not sure\n`;
+        } else if (answer.otherText) {
+          replyText += `${originalQ.fieldId}: ${answer.otherText}\n`;
+        } else if (answer.optionId) {
+          const option = shareQ.options.find((opt) => opt.id === answer.optionId);
+          if (option) {
+            replyText += `${originalQ.fieldId}: ${option.label}\n`;
+          }
+        }
+      }
+
+      const parsed = parseReply(replyText, questions, auditItems);
+      setAuditItems(parsed.updatedItems);
+      setVersions((current) => {
+        const history = current.length
+          ? current
+          : [createBriefVersion(crypto.randomUUID(), auditItems, extractResponse, 1, 'initial')];
+        return [
+          ...history,
+          createBriefVersion(
+            history[0].briefId,
+            parsed.updatedItems,
+            extractResponse,
+            history.length + 1,
+            'client_link',
+            history[history.length - 1],
+          ),
+        ];
+      });
+      setQuestions((current) =>
+        current.map((question) =>
+          parsed.answeredQuestions.some((answered) => answered.id === question.id)
+            ? { ...question, answer: parsed.answeredQuestions.find((a) => a.id === question.id)?.answer }
+            : question,
+        ),
+      );
+
+      if (activeBriefId && user) {
+        const { payload, tokenMap: nextTokenMap } = buildBriefSavePayload({
+          rawText,
+          maskedReplies,
+          extractResponse,
+          auditItems: parsed.updatedItems,
+          versions,
+          questions,
+          agreedItems,
+          scopeChanges,
+          itemChanges,
+          draftAnswers,
+          otherDrafts,
+          manualNotes,
+          manualFallback,
+          maskAmounts,
+          customValues,
+          tokenMap: submittedTokenMap,
+          todoTasks,
+          dismissedTodoSourceIds,
+        });
+
+        await saveUserBrief(user.id, payload, nextTokenMap, activeBriefId);
+        setSubmittedTokenMap(nextTokenMap);
+      }
+
+      if (supabase) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        
+        if (token) {
+          const response = await fetch('/api/client-link', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ action: 'markMerged', linkId }),
+          });
+
+          if (!response.ok) {
+            console.error('Could not mark link as merged');
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Merge client answers failed:', error);
+      throw error;
+    }
   }
 
   function confirmQuestion(question: Question, confirmedValue: string) {
@@ -1123,10 +1246,15 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             extractResponse={extractResponse}
             scopeChanges={scopeChanges}
             versions={versions}
+            questions={questions}
+            briefId={activeBriefId}
+            userId={user?.id ?? null}
+            sessionToken={sessionToken}
             onMarkAgreed={markVersionAgreed}
             onBackToAnalysis={() => setActiveView('review')}
             onViewTodo={() => setActiveView('todo')}
             onUndoAssumption={undoAssumption}
+            onMergeClientAnswers={handleMergeClientAnswers}
           />
         ) : activeView === 'todo' ? (
           <TodoPage

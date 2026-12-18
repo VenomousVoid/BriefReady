@@ -4,13 +4,14 @@ import { isDeferredItem } from '../../lib/logic/itemClassification';
 import type { Flag } from '../../lib/logic/flags';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
-import type { AuditItem, ExtractResponse } from '../../types';
-import type { BriefVersion } from '../../types/contracts';
+import type { AuditItem, ExtractResponse, Question } from '../../types';
+import type { BriefVersion, ClientAnswer, ShareQuestion } from '../../types/contracts';
 import { compareBriefVersions, deriveVersionActivity } from '../../lib/briefs/scopeHistory';
 import { buildExportFilename, escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
 import { restore } from '../dhruv/privacyAdapter';
 import { ArrowLeftIcon, ArrowRightIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
+import { ClientLinkSection } from './ClientLinkSection';
 
 interface DetailsPageProps {
   rawText: string;
@@ -21,10 +22,15 @@ interface DetailsPageProps {
   extractResponse: ExtractResponse | null;
   scopeChanges: ScopeDiffItem[];
   versions?: BriefVersion[];
+  questions?: Question[];
+  briefId?: string | null;
+  userId?: string | null;
+  sessionToken?: string | null;
   onMarkAgreed?: (versionId: string) => void;
   onBackToAnalysis: () => void;
   onViewTodo: () => void;
   onUndoAssumption?: (itemId: string) => void;
+  onMergeClientAnswers?: (linkId: string, answers: ClientAnswer[], storedQuestions: ShareQuestion[]) => Promise<void>;
 }
 
 const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
@@ -44,10 +50,15 @@ export function DetailsPage({
   extractResponse,
   scopeChanges,
   versions: versionsProp = [],
+  questions = [],
+  briefId = null,
+  userId = null,
+  sessionToken = null,
   onMarkAgreed,
   onBackToAnalysis,
   onViewTodo,
   onUndoAssumption,
+  onMergeClientAnswers,
 }: DetailsPageProps) {
   const versions = versionsProp;
   const [selectedVersionId, setSelectedVersionId] = useState('');
@@ -110,6 +121,16 @@ export function DetailsPage({
           </div>
           {agreedVersion && selectedVersion.id !== agreedVersion.id && <section className="detail-block"><h3 className="subsection-title">Compared with agreed version {agreedVersion.versionNumber}</h3>{changes.length ? <ul className="detail-list">{changes.map((change) => <li key={change.item.id}><strong>{change.kind === 'new' ? 'New scope' : change.kind === 'changed' ? 'Changed' : change.kind === 'answered' ? 'Answered' : 'Already covered'}</strong>: {change.item.text || change.item.label}{change.item.quote && <blockquote>{change.item.quote}</blockquote>}</li>)}</ul> : <p className="quiet-text">No scope changes since the agreed version.</p>}</section>}
         </section>
+      )}
+
+      {userId && briefId && sessionToken && questions.length > 0 && onMergeClientAnswers && (
+        <ClientLinkSection
+          briefId={briefId}
+          userId={userId}
+          sessionToken={sessionToken}
+          questions={questions}
+          onMergeAnswers={onMergeClientAnswers}
+        />
       )}
 
       <div className="details-stack">
