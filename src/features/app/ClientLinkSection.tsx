@@ -123,6 +123,8 @@ export function ClientLinkSection({
         })),
       }));
 
+      console.log('[ClientLinkSection] Creating link with briefId:', briefId);
+
       const response = await fetch('/api/client-link', {
         method: 'POST',
         headers: {
@@ -137,12 +139,34 @@ export function ClientLinkSection({
       });
 
       if (!response.ok) {
-        const error = await response.json().catch(() => ({ error: { code: 'UNKNOWN' } }));
+        let errorCode = 'UNKNOWN';
+        let errorMessage = `Could not create link (status ${response.status})`;
+
+        try {
+          const errorData = await response.json();
+          if (errorData?.error?.code) {
+            errorCode = errorData.error.code;
+            if (errorCode === 'BRIEF_NOT_FOUND') {
+              errorMessage = `Could not create link (brief_not_found, ${response.status})`;
+            } else if (errorCode === 'FORBIDDEN') {
+              errorMessage = 'You do not have permission to create a link for this brief.';
+            } else if (errorCode === 'UNAUTHORIZED') {
+              errorMessage = `Could not create link (unauthorized, ${response.status})`;
+            } else if (errorCode === 'DB_ERROR') {
+              errorMessage = `Could not create link (db_error, ${response.status})`;
+            } else if (errorCode === 'MISSING_ENV') {
+              errorMessage = `Could not create link (missing_env, ${response.status})`;
+            } else {
+              errorMessage = `Could not create link (${errorCode.toLowerCase()}, ${response.status})`;
+            }
+          }
+        } catch {
+          errorMessage = `Server returned a non-JSON response (status ${response.status})`;
+        }
+
         setState({
           type: 'error',
-          message: error.error?.code === 'FORBIDDEN'
-            ? 'You do not have permission to create a link for this brief.'
-            : 'Could not create link. Please try again.',
+          message: errorMessage,
         });
         return;
       }

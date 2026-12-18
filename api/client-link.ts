@@ -122,8 +122,8 @@ export default async function handler(request: ApiRequest, response: ApiResponse
   try {
     userId = await verifyUser(jwt);
   } catch (error) {
-    console.error('Service client error:', error instanceof Error ? error.message : String(error));
-    return errorResponse(response, 500, 'SERVICE_UNAVAILABLE');
+    console.error('Auth service error:', error instanceof Error ? error.message : String(error));
+    return errorResponse(response, 500, 'MISSING_ENV');
   }
 
   if (!userId) {
@@ -142,6 +142,8 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     if (action.action === 'create') {
       const { briefId, questions } = action;
 
+      console.log('[client-link API] Create action received:', { briefId, userId, questionCount: questions.length });
+
       // Check ownership
       const { data: brief, error: briefError } = await supabase
         .from('briefs')
@@ -150,10 +152,17 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         .single();
 
       if (briefError || !brief) {
+        console.error('Brief lookup failed:', {
+          briefId,
+          userId,
+          error: briefError?.message,
+          code: briefError?.code,
+        });
         return errorResponse(response, 404, 'BRIEF_NOT_FOUND');
       }
 
       if (brief.user_id !== userId) {
+        console.error('Ownership check failed:', { briefId, userId, ownerId: brief.user_id });
         return errorResponse(response, 403, 'FORBIDDEN');
       }
 
@@ -174,8 +183,13 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         .single();
 
       if (insertError || !link) {
-        console.error('Insert error:', insertError);
-        return errorResponse(response, 500, 'INSERT_FAILED');
+        console.error('Link insert failed:', {
+          briefId,
+          userId,
+          error: insertError?.message,
+          code: insertError?.code,
+        });
+        return errorResponse(response, 500, 'DB_ERROR');
       }
 
       return response.status(201).json({
