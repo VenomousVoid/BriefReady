@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { newToken, hashToken, getServiceClient, LINK_TTL_MS } from './_clientLink';
+import { newToken, hashToken, getServiceClient, LINK_TTL_MS } from './_clientLink.js';
 
 const originalUrl = process.env.SUPABASE_URL;
 const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
