@@ -1304,6 +1304,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             saveError={saveError}
             missingTokenMap={missingTokenMap}
             deadlineConfirmed={deadlineConfirmed}
+            briefId={activeBriefId}
+            userId={user?.id ?? null}
+            sessionToken={sessionToken}
+            allQuestions={questions}
             onStartOver={startOver}
             onToggleIncludeQuotesWhenCopying={setIncludeQuotesWhenCopying}
             onCopyBrief={copyBrief}
@@ -1324,6 +1328,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onSaveBrief={() => {
               void handleSaveBrief();
             }}
+            onMergeClientAnswers={handleMergeClientAnswers}
           />
         )}
       </main>
