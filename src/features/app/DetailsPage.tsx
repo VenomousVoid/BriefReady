@@ -24,8 +24,6 @@ interface DetailsPageProps {
   versions?: BriefVersion[];
   questions?: Question[];
   briefId?: string | null;
-  userId?: string | null;
-  sessionToken?: string | null;
   onMarkAgreed?: (versionId: string) => void;
   onBackToAnalysis: () => void;
   onViewTodo: () => void;
@@ -52,8 +50,6 @@ export function DetailsPage({
   versions: versionsProp = [],
   questions = [],
   briefId = null,
-  userId = null,
-  sessionToken = null,
   onMarkAgreed,
   onBackToAnalysis,
   onViewTodo,
@@ -123,11 +119,9 @@ export function DetailsPage({
         </section>
       )}
 
-      {userId && briefId && sessionToken && questions.length > 0 && onMergeClientAnswers && (
+      {onMergeClientAnswers && (
         <ClientLinkSection
           briefId={briefId}
-          userId={userId}
-          sessionToken={sessionToken}
           questions={questions}
           onMergeAnswers={onMergeClientAnswers}
         />

@@ -70,8 +70,6 @@ interface ScreenTwoProps {
   defaultDetailsOpen?: boolean;
   deadlineConfirmed?: boolean;
   briefId?: string | null;
-  userId?: string | null;
-  sessionToken?: string | null;
   onStartOver: () => void;
   onToggleIncludeQuotesWhenCopying: (checked: boolean) => void;
   onCopyBrief: () => void;
@@ -197,8 +195,6 @@ export function ScreenTwo({
   defaultDetailsOpen = false,
   deadlineConfirmed = true,
   briefId = null,
-  userId = null,
-  sessionToken = null,
   onStartOver,
   onToggleIncludeQuotesWhenCopying,
   onCopyBrief,
@@ -628,8 +624,6 @@ export function ScreenTwo({
           {onMergeClientAnswers && (
             <ClientLinkSection
               briefId={briefId}
-              userId={userId}
-              sessionToken={sessionToken}
               questions={allQuestions}
               onMergeAnswers={onMergeClientAnswers}
             />

@@ -1,13 +1,12 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase/client';
+import { useAuth } from '../../context/AuthContext';
 import type { Question } from '../../types';
 import type { ShareQuestion, ClientAnswer } from '../../types/contracts';
 import { CheckIcon, LinkIcon, RefreshIcon, XIcon } from './Icons';
 
 interface ClientLinkSectionProps {
   briefId: string | null;
-  userId: string | null;
-  sessionToken: string | null;
   questions: Question[];
   onMergeAnswers: (linkId: string, answers: ClientAnswer[], storedQuestions: ShareQuestion[]) => Promise<void>;
 }
@@ -28,21 +27,32 @@ type Operation = 'extend' | 'revoke' | 'merge' | null;
 
 export function ClientLinkSection({
   briefId,
-  userId,
-  sessionToken,
   questions,
   onMergeAnswers,
 }: ClientLinkSectionProps) {
+  const { user, loading: authLoading } = useAuth();
   const [state, setState] = useState<LinkState>({ type: 'idle' });
   const [operating, setOperating] = useState<Operation>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
 
-  const isGuest = !userId || !sessionToken || !briefId;
   const pendingQuestions = questions.filter((q) => !q.answer && q.tier !== 'assume');
 
   useEffect(() => {
-    if (isGuest || !briefId) return;
+    if (!supabase || !user) {
+      setSessionToken(null);
+      return;
+    }
+    
+    void (async () => {
+      const { data } = await supabase.auth.getSession();
+      setSessionToken(data?.session?.access_token ?? null);
+    })();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !briefId || !sessionToken) return;
     void checkLinkStatus();
-  }, [briefId, isGuest]);
+  }, [briefId, user, sessionToken]);
 
   async function checkLinkStatus() {
     if (!briefId || !sessionToken) return;
@@ -213,7 +223,7 @@ export function ClientLinkSection({
   }
 
   async function mergeAnswers(linkId: string) {
-    if (!supabase || !userId) return;
+    if (!supabase || !user) return;
 
     setOperating('merge');
     try {
@@ -260,14 +270,18 @@ export function ClientLinkSection({
     return `Expires ${date.toLocaleDateString()}`;
   }
 
-  const canCreate = !isGuest && pendingQuestions.length > 0 && (state.type === 'idle' || state.type === 'expired' || state.type === 'revoked' || state.type === 'merged');
-  const disabledReason = isGuest
-    ? 'Sign in to create a client link'
-    : !briefId
-    ? 'Save the brief first'
-    : pendingQuestions.length === 0
-    ? 'No open questions to send'
-    : '';
+  const canCreate = user && sessionToken && briefId && pendingQuestions.length > 0 && (state.type === 'idle' || state.type === 'expired' || state.type === 'revoked' || state.type === 'merged');
+  
+  let disabledReason = '';
+  if (authLoading || (!user && !sessionToken)) {
+    disabledReason = 'Checking sign-in...';
+  } else if (!user) {
+    disabledReason = 'Sign in to create a client link';
+  } else if (!briefId) {
+    disabledReason = 'Save the brief first';
+  } else if (pendingQuestions.length === 0) {
+    disabledReason = 'No open questions to send';
+  }
 
   return (
     <div className="client-link-card">
