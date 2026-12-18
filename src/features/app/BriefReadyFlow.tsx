@@ -22,6 +22,7 @@ import {
   syncTodoTasks,
   undoAssumptionInState,
 } from '../../lib/brief/buildPlan';
+import { mergeClientAnswers } from '../../lib/brief/mergeClientAnswers';
 import { stashPendingAuthState } from '../../lib/briefs/authStash';
 import {
   buildBriefSavePayload,
@@ -628,31 +629,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     if (!user || !extractResponse || !submittedTokenMap) return;
 
     try {
-      const questionMap = new Map(questions.map((q) => [q.id, q]));
-      const answerMap = new Map(clientAnswers.map((a) => [a.questionId, a]));
+      // Apply all answers in one pure function call
+      const mergeResult = mergeClientAnswers(auditItems, questions, storedQuestions, clientAnswers);
 
-      let replyText = '';
-      for (const shareQ of storedQuestions) {
-        const answer = answerMap.get(shareQ.id);
-        if (!answer) continue;
-
-        const originalQ = questionMap.get(shareQ.id);
-        if (!originalQ) continue;
-
-        if (answer.notSure) {
-          replyText += `${originalQ.fieldId}: not sure\n`;
-        } else if (answer.otherText) {
-          replyText += `${originalQ.fieldId}: ${answer.otherText}\n`;
-        } else if (answer.optionId) {
-          const option = shareQ.options.find((opt) => opt.id === answer.optionId);
-          if (option) {
-            replyText += `${originalQ.fieldId}: ${option.label}\n`;
-          }
-        }
-      }
-
-      const parsed = parseReply(replyText, questions, auditItems);
-      setAuditItems(parsed.updatedItems);
+      // Save ONCE with the complete new state
+      setAuditItems(mergeResult.updatedItems);
+      
       setVersions((current) => {
         const history = current.length
           ? current
@@ -661,7 +643,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           ...history,
           createBriefVersion(
             history[0].briefId,
-            parsed.updatedItems,
+            mergeResult.updatedItems,
             extractResponse,
             history.length + 1,
             'client_link',
@@ -669,20 +651,22 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           ),
         ];
       });
+      
       setQuestions((current) =>
         current.map((question) =>
-          parsed.answeredQuestions.some((answered) => answered.id === question.id)
-            ? { ...question, answer: parsed.answeredQuestions.find((a) => a.id === question.id)?.answer }
+          mergeResult.answeredQuestions.some((answered) => answered.id === question.id)
+            ? { ...question, answer: mergeResult.answeredQuestions.find((a) => a.id === question.id)?.answer }
             : question,
         ),
       );
 
+      // Save to database
       if (activeBriefId && user) {
         const { payload, tokenMap: nextTokenMap } = buildBriefSavePayload({
           rawText,
           maskedReplies,
           extractResponse,
-          auditItems: parsed.updatedItems,
+          auditItems: mergeResult.updatedItems,
           versions,
           questions,
           agreedItems,
@@ -703,6 +687,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         setSubmittedTokenMap(nextTokenMap);
       }
 
+      // Mark as merged
       if (supabase) {
         const { data: sessionData } = await supabase.auth.getSession();
         const token = sessionData?.session?.access_token;
@@ -722,8 +707,15 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           }
         }
       }
+
+      // Show result message
+      setSaveStatus(
+        `Merged ${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} ` +
+        `(${mergeResult.leftOpenCount} left open, ${mergeResult.skippedCount} skipped)`
+      );
     } catch (error) {
       console.error('Merge client answers failed:', error);
+      setSaveError('Could not merge answers. Please try again.');
       throw error;
     }
   }
@@ -1227,6 +1219,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           <DetailsPage
             rawText={rawText}
             visibleAuditItems={visibleAuditItems}
+            auditItems={auditItems}
             tokenMap={tokenMap}
             readinessResult={ready}
             flags={flags}
@@ -1268,6 +1261,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             editedBrief={editedBrief}
             hasNewBriefInfo={hasNewBriefInfo}
             visibleAuditItems={visibleAuditItems}
+            auditItems={auditItems}
             pendingQuestions={pendingQuestions}
             itemChanges={itemChanges}
             tokenMap={tokenMap}

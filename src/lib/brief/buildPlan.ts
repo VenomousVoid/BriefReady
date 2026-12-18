@@ -89,20 +89,37 @@ export function hasConfirmedDeadline(items: AuditItem[]): boolean {
   return items.some((item) => isTimelineItemConfirmed(item));
 }
 
-export function getPendingQuestions(questions: Question[], auditItems: AuditItem[]): Question[] {
+/**
+ * Returns questions that are truly open: not answered, not settled by "Client confirmed this",
+ * not settled by "Use assumption", not deferred, and the corresponding audit item is still Missing or Unclear.
+ * This is the single source of truth for "N questions left" count, question cards, and link snapshots.
+ */
+export function getOpenQuestions(questions: Question[], auditItems: AuditItem[]): Question[] {
   const deadlineConfirmed = hasConfirmedDeadline(auditItems);
   return questions.filter((question) => {
+    // Question already answered (by "Client confirmed this" button)
+    if (question.answer) {
+      return false;
+    }
+
     if (question.fieldId === 'timeline') {
       return !deadlineConfirmed;
     }
+
     const item = auditItems.find((candidate) => candidate.field === question.fieldId);
+    
+    // Question has no corresponding audit item, or item is deferred, or already Confirmed/Assumed
     return Boolean(
       item &&
         !item.deferred &&
-        (item.label === 'Missing' || item.label === 'Unclear') &&
-        !question.answer,
+        (item.label === 'Missing' || item.label === 'Unclear'),
     );
   });
+}
+
+/** @deprecated Use getOpenQuestions instead. Kept for backward compatibility. */
+export function getPendingQuestions(questions: Question[], auditItems: AuditItem[]): Question[] {
+  return getOpenQuestions(questions, auditItems);
 }
 
 export function hasPendingBriefWork(questions: Question[], auditItems: AuditItem[]): boolean {

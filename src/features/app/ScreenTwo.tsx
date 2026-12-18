@@ -46,6 +46,7 @@ interface ScreenTwoProps {
   editedBrief?: string | null;
   hasNewBriefInfo?: boolean;
   visibleAuditItems: AuditItem[];
+  auditItems: AuditItem[];
   pendingQuestions: Question[];
   allQuestions?: Question[];
   itemChanges: Record<string, ItemChangeTag>;
@@ -171,6 +172,7 @@ export function ScreenTwo({
   editedBrief = null,
   hasNewBriefInfo = false,
   visibleAuditItems,
+  auditItems,
   pendingQuestions,
   allQuestions = [],
   itemChanges,
@@ -625,6 +627,7 @@ export function ScreenTwo({
             <ClientLinkSection
               briefId={briefId}
               questions={allQuestions}
+              auditItems={auditItems}
               onMergeAnswers={onMergeClientAnswers}
             />
           )}
