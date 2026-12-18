@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHECKLISTS } from '../src/lib/logic/checklists';
+import { CHECKLISTS } from '../src/lib/logic/checklists.js';
 
 const generateContentMock = vi.hoisted(() => vi.fn());
 
@@ -20,7 +20,7 @@ import handler, {
   PER_MINUTE_LIMIT,
   SERVER_TIMEOUT_MS,
   resetRateLimits,
-} from './extract';
+} from './extract.js';
 
 const originalApiKey = process.env.GEMINI_API_KEY;
 const originalModel = process.env.GEMINI_MODEL;

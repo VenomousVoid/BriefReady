@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ShareQuestionSchema } from '../src/types/contracts';
-import { getServiceClient, newToken, hashToken, LINK_TTL_MS } from './_clientLink';
+import { ShareQuestionSchema } from '../src/types/contracts.js';
+import { getServiceClient, newToken, hashToken, LINK_TTL_MS } from './_clientLink.js';
 
 const MAX_QUESTIONS = 50;
 const MAX_QUESTION_TEXT_LENGTH = 500;

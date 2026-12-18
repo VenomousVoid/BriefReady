@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ClientAnswerSchema } from '../src/types/contracts';
-import { getServiceClient, hashToken } from './_clientLink';
+import { ClientAnswerSchema } from '../src/types/contracts.js';
+import { getServiceClient, hashToken } from './_clientLink.js';
 
 const MAX_ANSWERS = 50;
 const MAX_BODY_SIZE = 10 * 1024; // ~10 KB
