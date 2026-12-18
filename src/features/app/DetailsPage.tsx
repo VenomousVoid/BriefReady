@@ -16,6 +16,7 @@ import { ClientLinkSection } from './ClientLinkSection';
 interface DetailsPageProps {
   rawText: string;
   visibleAuditItems: AuditItem[];
+  auditItems: AuditItem[];
   tokenMap: Record<string, string>;
   readinessResult: ReadinessResult;
   flags: Flag[];
@@ -42,6 +43,7 @@ const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
 export function DetailsPage({
   rawText,
   visibleAuditItems,
+  auditItems,
   tokenMap,
   readinessResult,
   flags,
@@ -123,6 +125,7 @@ export function DetailsPage({
         <ClientLinkSection
           briefId={briefId}
           questions={questions}
+          auditItems={auditItems}
           onMergeAnswers={onMergeClientAnswers}
         />
       )}

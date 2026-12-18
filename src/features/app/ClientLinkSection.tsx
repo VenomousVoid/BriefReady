@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase/client';
 import { useAuth } from '../../context/AuthContext';
-import type { Question } from '../../types';
+import { getOpenQuestions } from '../../lib/brief/buildPlan';
+import type { AuditItem, Question } from '../../types';
 import type { ShareQuestion, ClientAnswer } from '../../types/contracts';
 import { CheckIcon, LinkIcon, RefreshIcon, XIcon } from './Icons';
 
 interface ClientLinkSectionProps {
   briefId: string | null;
   questions: Question[];
+  auditItems: AuditItem[];
   onMergeAnswers: (linkId: string, answers: ClientAnswer[], storedQuestions: ShareQuestion[]) => Promise<void>;
 }
 
@@ -28,6 +30,7 @@ type Operation = 'extend' | 'revoke' | 'merge' | null;
 export function ClientLinkSection({
   briefId,
   questions,
+  auditItems,
   onMergeAnswers,
 }: ClientLinkSectionProps) {
   const { user, loading: authLoading } = useAuth();
@@ -35,7 +38,8 @@ export function ClientLinkSection({
   const [operating, setOperating] = useState<Operation>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
 
-  const pendingQuestions = questions.filter((q) => !q.answer && q.tier !== 'assume');
+  // Use the same function as the UI: only truly open questions
+  const openQuestions = getOpenQuestions(questions, auditItems);
 
   useEffect(() => {
     if (!supabase || !user) {
@@ -110,17 +114,24 @@ export function ClientLinkSection({
   }
 
   async function createLink() {
-    if (!briefId || !sessionToken || pendingQuestions.length === 0) return;
+    if (!briefId || !sessionToken || openQuestions.length === 0) return;
+
+    // Revoke any existing active link first
+    if (state.type === 'active' && state.linkId) {
+      await revokeLink(state.linkId);
+    }
 
     setState({ type: 'creating' });
     try {
-      const shareQuestions: ShareQuestion[] = pendingQuestions.map((q, index) => ({
-        id: q.id,
-        text: q.text,
-        options: q.options.map((opt, optIndex) => ({
-          id: `opt-${index}-${optIndex}`,
-          label: opt,
-        })),
+      // Snapshot the MASKED questions (stable ids, text, options)
+      const shareQuestions: ShareQuestion[] = openQuestions.map((q) => ({
+        id: q.id, // Stable: uses item.id from audit or 'timeline'
+        text: q.text, // Already masked
+        options: [
+          ...q.options.map((opt) => ({ id: opt, label: opt })), // Already masked options
+          { id: 'other', label: 'Other' },
+          { id: 'not-sure', label: 'Not sure' },
+        ],
       }));
 
       console.log('[ClientLinkSection] Creating link with briefId:', briefId);
@@ -268,6 +279,7 @@ export function ClientLinkSection({
 
       await onMergeAnswers(linkId, clientAnswers, storedQuestions);
 
+      // After merge succeeds, mark as merged (onMergeAnswers already calls markMerged API)
       setState({ type: 'merged', linkId });
     } catch (error) {
       console.error('Answer merge failed:', error);
@@ -294,7 +306,7 @@ export function ClientLinkSection({
     return `Expires ${date.toLocaleDateString()}`;
   }
 
-  const canCreate = user && sessionToken && briefId && pendingQuestions.length > 0 && (state.type === 'idle' || state.type === 'expired' || state.type === 'revoked' || state.type === 'merged');
+  const canCreate = user && sessionToken && briefId && openQuestions.length > 0 && (state.type === 'idle' || state.type === 'expired' || state.type === 'revoked' || state.type === 'merged');
   
   let disabledReason = '';
   if (authLoading || (!user && !sessionToken)) {
@@ -303,7 +315,7 @@ export function ClientLinkSection({
     disabledReason = 'Sign in to create a client link';
   } else if (!briefId) {
     disabledReason = 'Save the brief first';
-  } else if (pendingQuestions.length === 0) {
+  } else if (openQuestions.length === 0) {
     disabledReason = 'No open questions to send';
   }
 

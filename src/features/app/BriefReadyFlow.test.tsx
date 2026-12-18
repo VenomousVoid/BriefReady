@@ -146,6 +146,7 @@ describe('Two-screen UI rendering', () => {
       manualFallback: false,
       includeQuotesWhenCopying: false,
       visibleAuditItems: items,
+      auditItems: items,
       pendingQuestions: questions,
       itemChanges: { timeline: 'Updated' as const, booking: 'New' as const },
       tokenMap: {},
@@ -259,6 +260,7 @@ describe('Two-screen UI rendering', () => {
         manualFallback: false,
         includeQuotesWhenCopying: false,
         visibleAuditItems: cafe.auditItems,
+        auditItems: cafe.auditItems,
         pendingQuestions: sampleQuestions.filter((q) => {
           const item = cafe.auditItems.find((i) => i.field === q.fieldId);
           return item && (item.label === 'Missing' || item.label === 'Unclear' || item.label === 'Assumed') && !q.answer;
@@ -302,6 +304,7 @@ describe('Two-screen UI rendering', () => {
       manualFallback: false,
       includeQuotesWhenCopying: false,
       visibleAuditItems: [],
+      auditItems: [],
       pendingQuestions: [],
       itemChanges: {},
       tokenMap: {},
@@ -769,6 +772,11 @@ describe('Two-screen UI rendering', () => {
         { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear' as const, value: 'Quickly', source: 'request' as const },
         { id: 'content', field: 'content', title: 'Text and images', label: 'Assumed' as const, value: 'Client provides all text and photos', source: 'user' as const },
       ],
+      auditItems: [
+        { id: 'website', field: 'website', title: 'Website', label: 'Confirmed' as const, value: 'Cafe website', source: 'request' as const },
+        { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Unclear' as const, value: 'Quickly', source: 'request' as const },
+        { id: 'content', field: 'content', title: 'Text and images', label: 'Assumed' as const, value: 'Client provides all text and photos', source: 'user' as const },
+      ],
       pendingQuestions: [timelineQuestion, budgetQuestion],
       itemChanges: {},
       tokenMap: {},
@@ -825,6 +833,11 @@ describe('Two-screen UI rendering', () => {
       createElement(DetailsPage, {
         rawText: 'Need a cafe website by December 20.',
         visibleAuditItems: [
+          { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe website', source: 'request' },
+          { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Confirmed', value: '2026-12-20', source: 'user' },
+          { id: 'content', field: 'content', title: 'Text and images', label: 'Assumed', value: 'Client provides all text and photos', source: 'user' },
+        ],
+        auditItems: [
           { id: 'website', field: 'website', title: 'Website', label: 'Confirmed', value: 'Cafe website', source: 'request' },
           { id: 'timeline', field: 'timeline', title: 'Timeline', label: 'Confirmed', value: '2026-12-20', source: 'user' },
           { id: 'content', field: 'content', title: 'Text and images', label: 'Assumed', value: 'Client provides all text and photos', source: 'user' },
@@ -935,6 +948,7 @@ describe('Two-screen UI rendering', () => {
       manualFallback: false,
       includeQuotesWhenCopying: false,
       visibleAuditItems: items,
+      auditItems: items,
       pendingQuestions: questions,
       itemChanges: {},
       tokenMap: {},
@@ -985,6 +999,7 @@ describe('Two-screen UI rendering', () => {
       createElement(DetailsPage, {
         rawText: 'Need a cafe site.',
         visibleAuditItems: items,
+        auditItems: items,
         tokenMap: {},
         readinessResult: { score: 50, settled: 2, total: 5, blockers: [] },
         flags: [],
@@ -1213,6 +1228,7 @@ describe('Two-screen UI rendering', () => {
         manualFallback: false,
         includeQuotesWhenCopying: true,
         visibleAuditItems: devanagariItems,
+        auditItems: devanagariItems,
         pendingQuestions: timelineQuestion,
         itemChanges: {},
         tokenMap: {},
