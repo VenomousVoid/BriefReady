@@ -572,3 +572,23 @@ export function UndoIcon({ className }: { className?: string }) {
   );
 }
 
+export function LinkIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      height="16"
+      viewBox="0 0 16 16"
+      width="16"
+    >
+      <path
+        d="M6.5 9.5 9 7M9.5 11.5l1-1a3 3 0 1 0-4.25-4.25l-1 1M5.5 10.5l-1 1a3 3 0 0 0 4.25 4.25l1-1"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}

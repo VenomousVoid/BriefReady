@@ -1678,3 +1678,150 @@ select {
   border-left: 2px solid var(--border, #d9cbb8);
   color: var(--muted-text, #6b4a32);
 }
+
+/* Answer page styles */
+.answer-questions-list {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.answer-question-fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.answer-question-legend {
+  margin-bottom: 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.answer-options-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.answer-option-label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.answer-option-label:hover {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.answer-option-label:has(.answer-option-radio:checked) {
+  background: var(--green-tint);
+  border-color: var(--green);
+}
+
+.answer-option-radio {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+
+.answer-option-text {
+  flex: 1;
+  color: var(--text);
+}
+
+.answer-other-wrap {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.answer-other-input {
+  margin-left: 2rem;
+  max-width: 32rem;
+}
+
+.answer-submit-wrap {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+/* Client link styles */
+.client-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.client-link-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem;
+  background: var(--green-tint);
+  border: 1px solid var(--green);
+  border-radius: 6px;
+}
+
+.client-link-url-wrap {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.client-link-url-input {
+  flex: 1;
+  font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  font-size: 0.875rem;
+}
+
+.client-link-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.client-link-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.client-link-badge-active {
+  color: var(--green);
+  background: var(--green-tint);
+  border: 1px solid var(--green);
+}
+
+.client-link-badge-expired,
+.client-link-badge-revoked {
+  color: var(--brown);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+}
+
+.client-link-badge-submitted {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.client-link-badge-merged {
+  color: var(--green);
+  background: var(--green-tint);
+  border: 1px solid var(--green);
+}
