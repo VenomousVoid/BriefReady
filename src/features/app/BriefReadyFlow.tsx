@@ -152,19 +152,6 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [replyStatus, setReplyStatus] = useState<AnalysisStatus>('idle');
   const [replyError, setReplyError] = useState('');
   const [replyRateLimited, setReplyRateLimited] = useState(false);
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!supabase || !user) {
-      setSessionToken(null);
-      return;
-    }
-    
-    void (async () => {
-      const { data } = await supabase.auth.getSession();
-      setSessionToken(data?.session?.access_token ?? null);
-    })();
-  }, [user]);
 
   const [briefCopied, setBriefCopied] = useState(false);
   const [questionsCopied, setQuestionsCopied] = useState(false);
@@ -1248,8 +1235,6 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             versions={versions}
             questions={questions}
             briefId={activeBriefId}
-            userId={user?.id ?? null}
-            sessionToken={sessionToken}
             onMarkAgreed={markVersionAgreed}
             onBackToAnalysis={() => setActiveView('review')}
             onViewTodo={() => setActiveView('todo')}
@@ -1305,8 +1290,6 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             missingTokenMap={missingTokenMap}
             deadlineConfirmed={deadlineConfirmed}
             briefId={activeBriefId}
-            userId={user?.id ?? null}
-            sessionToken={sessionToken}
             allQuestions={questions}
             onStartOver={startOver}
             onToggleIncludeQuotesWhenCopying={setIncludeQuotesWhenCopying}
