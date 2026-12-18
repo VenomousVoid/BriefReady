@@ -14,6 +14,7 @@ import { QUESTION_TIER_LABELS } from '../../lib/logic/questions';
 import type { ReadinessResult } from '../../lib/logic/readiness';
 import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
+import type { ClientAnswer, ShareQuestion } from '../../types/contracts';
 import { restore } from '../dhruv/privacyAdapter';
 import type { ItemChangeTag } from './clientMessage';
 import {
@@ -34,6 +35,7 @@ import {
   UndoIcon,
   XIcon,
 } from './Icons';
+import { ClientLinkSection } from './ClientLinkSection';
 
 interface ScreenTwoProps {
   rawText: string;
@@ -45,6 +47,7 @@ interface ScreenTwoProps {
   hasNewBriefInfo?: boolean;
   visibleAuditItems: AuditItem[];
   pendingQuestions: Question[];
+  allQuestions?: Question[];
   itemChanges: Record<string, ItemChangeTag>;
   tokenMap: Record<string, string>;
   draftAnswers: Record<string, string>;
@@ -66,6 +69,9 @@ interface ScreenTwoProps {
   missingTokenMap?: boolean;
   defaultDetailsOpen?: boolean;
   deadlineConfirmed?: boolean;
+  briefId?: string | null;
+  userId?: string | null;
+  sessionToken?: string | null;
   onStartOver: () => void;
   onToggleIncludeQuotesWhenCopying: (checked: boolean) => void;
   onCopyBrief: () => void;
@@ -84,6 +90,7 @@ interface ScreenTwoProps {
   onViewTodo?: () => void;
   onSignInToSave?: () => void;
   onSaveBrief?: () => void;
+  onMergeClientAnswers?: (linkId: string, answers: ClientAnswer[], storedQuestions: ShareQuestion[]) => Promise<void>;
 }
 
 const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
@@ -167,6 +174,7 @@ export function ScreenTwo({
   hasNewBriefInfo = false,
   visibleAuditItems,
   pendingQuestions,
+  allQuestions = [],
   itemChanges,
   tokenMap,
   draftAnswers,
@@ -188,6 +196,9 @@ export function ScreenTwo({
   missingTokenMap = false,
   defaultDetailsOpen = false,
   deadlineConfirmed = true,
+  briefId = null,
+  userId = null,
+  sessionToken = null,
   onStartOver,
   onToggleIncludeQuotesWhenCopying,
   onCopyBrief,
@@ -206,6 +217,7 @@ export function ScreenTwo({
   onViewTodo,
   onSignInToSave,
   onSaveBrief,
+  onMergeClientAnswers,
 }: ScreenTwoProps) {
   const confirmed = visibleAuditItems.filter((item) => item.label === 'Confirmed' && !item.deferred);
   const unclear = visibleAuditItems.filter((item) => item.label === 'Unclear' && !item.deferred);
@@ -612,6 +624,16 @@ export function ScreenTwo({
               <span>{questionsCopied ? 'Copied' : 'Copy questions'}</span>
             </button>
           </div>
+
+          {onMergeClientAnswers && (
+            <ClientLinkSection
+              briefId={briefId}
+              userId={userId}
+              sessionToken={sessionToken}
+              questions={allQuestions}
+              onMergeAnswers={onMergeClientAnswers}
+            />
+          )}
 
           {pendingQuestions.length > 0 ? (
             <ol className="questions-list">

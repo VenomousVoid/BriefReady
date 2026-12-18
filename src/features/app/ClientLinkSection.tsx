@@ -260,20 +260,25 @@ export function ClientLinkSection({
     return `Expires ${date.toLocaleDateString()}`;
   }
 
-  if (isGuest) return null;
-  if (pendingQuestions.length === 0 && state.type === 'idle') return null;
+  const canCreate = !isGuest && pendingQuestions.length > 0 && (state.type === 'idle' || state.type === 'expired' || state.type === 'revoked' || state.type === 'merged');
+  const disabledReason = isGuest
+    ? 'Sign in to create a client link'
+    : !briefId
+    ? 'Save the brief first'
+    : pendingQuestions.length === 0
+    ? 'No open questions to send'
+    : '';
 
   return (
-    <section className="panel" aria-labelledby="client-link-heading">
-      <h2 id="client-link-heading" className="panel-title">Client questions link</h2>
+    <div className="client-link-card">
+      <h3 className="client-link-card-title">Client link</h3>
 
       {state.type === 'idle' && (
         <>
-          <p>Share a link with your client to collect answers for the {pendingQuestions.length} pending {pendingQuestions.length === 1 ? 'question' : 'questions'}.</p>
           <div className="client-link-actions">
             <button
               className="btn btn-secondary"
-              disabled={pendingQuestions.length === 0}
+              disabled={!canCreate}
               onClick={() => void createLink()}
               type="button"
             >
@@ -281,6 +286,7 @@ export function ClientLinkSection({
               <span>Create client link</span>
             </button>
           </div>
+          {disabledReason && <p className="quiet-text client-link-disabled-reason">{disabledReason}</p>}
         </>
       )}
 
@@ -301,7 +307,7 @@ export function ClientLinkSection({
       {state.type === 'created' && (
         <>
           <p className="client-link-notice">
-            <strong>Link created.</strong> Copy and send it to your client. It expires in 24 hours and can only be shown once.
+            <strong>Link created.</strong> This link is shown once. Copy and send it to your client. It expires in 24 hours.
           </p>
           <div className="client-link-url-wrap">
             <input
@@ -315,9 +321,10 @@ export function ClientLinkSection({
               onClick={() => copyLink(state.token)}
               type="button"
             >
-              Copy
+              Copy link
             </button>
           </div>
+          <p className="quiet-text">{formatExpiry(state.expiresAt)}</p>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setState({ type: 'active', linkId: state.linkId, expiresAt: state.expiresAt })}
@@ -354,20 +361,46 @@ export function ClientLinkSection({
               <XIcon />
               <span>{operating === 'revoke' ? 'Revoking…' : 'Revoke'}</span>
             </button>
+            <button
+              className="btn btn-link"
+              disabled={operating !== null}
+              onClick={() => setState({ type: 'idle' })}
+              type="button"
+            >
+              Create new link
+            </button>
           </div>
         </>
       )}
 
       {state.type === 'expired' && (
-        <p className="client-link-status">
-          <span className="client-link-badge client-link-badge-expired">Expired</span>
-        </p>
+        <>
+          <p className="client-link-status">
+            <span className="client-link-badge client-link-badge-expired">Expired</span>
+          </p>
+          <button
+            className="btn btn-link"
+            onClick={() => setState({ type: 'idle' })}
+            type="button"
+          >
+            Create new link
+          </button>
+        </>
       )}
 
       {state.type === 'revoked' && (
-        <p className="client-link-status">
-          <span className="client-link-badge client-link-badge-revoked">Revoked</span>
-        </p>
+        <>
+          <p className="client-link-status">
+            <span className="client-link-badge client-link-badge-revoked">Revoked</span>
+          </p>
+          <button
+            className="btn btn-link"
+            onClick={() => setState({ type: 'idle' })}
+            type="button"
+          >
+            Create new link
+          </button>
+        </>
       )}
 
       {state.type === 'submitted' && (
@@ -391,9 +424,18 @@ export function ClientLinkSection({
       )}
 
       {state.type === 'merged' && (
-        <p className="client-link-status">
-          <span className="client-link-badge client-link-badge-merged">Merged</span>
-        </p>
+        <>
+          <p className="client-link-status">
+            <span className="client-link-badge client-link-badge-merged">Merged</span>
+          </p>
+          <button
+            className="btn btn-link"
+            onClick={() => setState({ type: 'idle' })}
+            type="button"
+          >
+            Create new link
+          </button>
+        </>
       )}
 
       {state.type === 'error' && (
@@ -409,6 +451,6 @@ export function ClientLinkSection({
           </button>
         </div>
       )}
-    </section>
+    </div>
   );
 }
