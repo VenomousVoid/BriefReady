@@ -45,17 +45,18 @@ sequenceDiagram
   participant A as /api/client-answer
   actor C as Client
   F->>App: Create link
-  App->>L: POST create (JWT, briefId, ShareQuestion[])
-  L->>DB: Insert client_links (SHA-256 token_hash, 24h expiry)
-  L-->>App: 201 { token, linkId, expiresAt }
-  F->>C: Share /answer#<token> (cached in sessionStorage)
-  C->>A: POST get/submit { token, answers }
-  A->>DB: Atomic update (masked Other text, submitted_at)
-  App->>L: Poll status (3s; 10s after 3 failures)
-  L-->>App: submitted
-  App->>DB: Owner SELECT answers, questions (RLS)
-  App->>App: mergeClientAnswers + new BriefVersion
-  App->>L: POST markMerged { linkId } (sets merged_at)
+  App->>L: POST create with JWT, briefId and ShareQuestion
+  L->>DB: Insert client_links with SHA-256 token_hash and 24h expiry
+  L-->>App: Return 201 with token, linkId and expiresAt
+  F->>C: Share answer link
+  C->>A: POST get or submit with token and answers
+  A->>DB: Atomic update with masked Other text and submitted_at
+  App->>L: Poll status every 3 seconds
+  L-->>App: Return submitted status
+  App->>DB: Owner SELECT answers and questions using RLS
+  App->>App: Merge client answers and create new BriefVersion
+  App->>L: POST markMerged with linkId
+  L-->>App: Set merged_at
 ```
 
 ## Quick start
