@@ -44,13 +44,15 @@ sequenceDiagram
   participant DB as Supabase (RLS)
   participant A as /api/client-answer
   actor C as Client
-  F->>App: Create link -> App->>L: POST create (JWT, briefId, ShareQuestion[])
+  F->>App: Create link
+  App->>L: POST create (JWT, briefId, ShareQuestion[])
   L->>DB: Insert client_links (SHA-256 token_hash, 24h expiry)
   L-->>App: 201 { token, linkId, expiresAt }
   F->>C: Share /answer#<token> (cached in sessionStorage)
   C->>A: POST get/submit { token, answers }
   A->>DB: Atomic update (masked Other text, submitted_at)
-  App->>L: Poll status (3s; 10s after 3 failures) -> submitted
+  App->>L: Poll status (3s; 10s after 3 failures)
+  L-->>App: submitted
   App->>DB: Owner SELECT answers, questions (RLS)
   App->>App: mergeClientAnswers + new BriefVersion
   App->>L: POST markMerged { linkId } (sets merged_at)
