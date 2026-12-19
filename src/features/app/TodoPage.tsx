@@ -6,7 +6,6 @@ import {
   triggerHtmlDownload,
 } from '../../lib/brief/exportTodoHtml';
 import { isMostlyDevanagari } from '../../lib/logic/languageDetect';
-import { DetailsTodoTabs } from './DetailsTodoTabs';
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -145,7 +144,10 @@ export function TodoPage({
             <span>Analysis</span>
           </button>
         ) : (
-          <DetailsTodoTabs active="todo" onSelectDetails={onViewDetails} />
+          <button className="btn-subtle" onClick={onViewDetails} type="button">
+            <ArrowLeftIcon />
+            <span>Details</span>
+          </button>
         )}
       </div>
 

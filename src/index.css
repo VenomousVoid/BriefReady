@@ -1857,7 +1857,7 @@ select {
   align-items: center;
   gap: 0.45rem;
   background: #FFFFFF;
-  border: 1px solid #D1D5DB;
+  border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
   font-family: inherit;
@@ -1870,20 +1870,24 @@ select {
 }
 
 .version-tab:hover:not(.is-active) {
-  background: #F3F4F6;
-  border-color: #9CA3AF;
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
 }
 
 .version-tab.is-active {
-  background: #EBEBEB;
-  border-color: #D1D5DB;
-  border-bottom: 2px solid #2F2118;
-  color: #1F1F1F;
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text);
   font-weight: 700;
 }
 
+.version-tab:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .version-tab:focus-visible {
-  outline: 2px solid #2F2118;
+  outline: 2px solid var(--border-strong);
   outline-offset: 2px;
 }
 

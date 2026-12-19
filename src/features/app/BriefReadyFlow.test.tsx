@@ -1032,10 +1032,11 @@ describe('Two-screen UI rendering', () => {
         onMoveTask: () => {},
       }),
     );
-    expect(unlockedTodoMarkup).toContain('aria-label="Project views"');
+    expect(unlockedTodoMarkup).not.toContain('aria-label="Project views"');
     expect(unlockedTodoMarkup).not.toContain('>Analysis<');
+    expect(unlockedTodoMarkup).toContain('class="btn-subtle"');
     expect(unlockedTodoMarkup).toContain('>Details<');
-    expect(unlockedTodoMarkup).toContain('>TODO<');
+    expect(unlockedTodoMarkup).not.toContain('>TODO<');
     expect(unlockedTodoMarkup).toContain('1 of 2 done');
     expect(unlockedTodoMarkup).toContain('2026-12-20');
     expect(unlockedTodoMarkup).toContain('Build website: Cafe website');
@@ -1051,9 +1052,10 @@ describe('Two-screen UI rendering', () => {
     expect(disabledRuleMatch?.[0]).toContain('background: var(--green);');
     expect(disabledRuleMatch?.[0]).not.toContain('var(--brown)');
     const activeVersionTabMatch = css.match(/\.version-tab\.is-active\s*\{[^}]*\}/);
-    expect(activeVersionTabMatch?.[0]).toContain('background: #EBEBEB;');
-    expect(activeVersionTabMatch?.[0]).toContain('border-bottom: 2px solid #2F2118;');
+    expect(activeVersionTabMatch?.[0]).toContain('background: var(--surface-muted);');
+    expect(activeVersionTabMatch?.[0]).toContain('border: 1px solid var(--border-strong);');
     expect(activeVersionTabMatch?.[0]).toContain('font-weight: 700;');
+    expect(activeVersionTabMatch?.[0]).not.toContain('border-bottom');
     expect(activeVersionTabMatch?.[0]).not.toContain('var(--green)');
   });
 
