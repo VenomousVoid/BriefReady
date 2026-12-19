@@ -506,7 +506,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   async function analyzeRequest() {
     if (requestLoading) return;
-    if (!rawText.trim()) {
+    if (!rawText.trim() || !/[\p{L}\p{N}]/u.test(rawText)) {
       setRequestStatus('failed');
       setRequestError('Paste a request before analyzing it.');
       setRequestRateLimited(false);

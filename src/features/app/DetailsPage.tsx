@@ -27,7 +27,6 @@ interface DetailsPageProps {
   briefId?: string | null;
   mergedBannerMessage?: string;
   onMarkAgreed?: (versionId: string) => void;
-  onBackToAnalysis?: () => void;
   onOpenReply?: () => void;
   onViewTodo: () => void;
   onUndoAssumption?: (itemId: string) => void;

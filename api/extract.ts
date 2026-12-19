@@ -211,7 +211,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
 
   const body: ExtractRequest = parsedRequest.data;
   const { maskedText } = body;
-  if (!maskedText.trim()) {
+  if (!maskedText.trim() || !/[\p{L}\p{N}]/u.test(maskedText)) {
     return errorResponse(response, 400, 'EMPTY_INPUT');
   }
   if (countCodePoints(maskedText) > MAX_INPUT_LENGTH) {

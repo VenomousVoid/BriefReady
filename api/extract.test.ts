@@ -92,6 +92,15 @@ describe('extract API request handling', () => {
   });
 
   it('rejects empty or oversized input with clear error codes', async () => {
+    const blankResult = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.200' },
+      body: { maskedText: '' },
+    }, blankResult.response);
+    expect(blankResult.state.status).toBe(400);
+    expect(blankResult.state.body).toEqual({ error: { code: 'EMPTY_INPUT' } });
+
     const emptyResult = createResponse();
     await handler({
       method: 'POST',
@@ -109,6 +118,41 @@ describe('extract API request handling', () => {
     }, longResult.response);
     expect(longResult.state.status).toBe(413);
     expect(longResult.state.body).toEqual({ error: { code: 'INPUT_TOO_LONG' } });
+  });
+
+  it('rejects emoji-only text as empty input', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    mockGeminiSuccess();
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.199' },
+      body: { maskedText: '😀🔥🧑‍💻' },
+    }, response);
+
+    expect(state.status).toBe(400);
+    expect(state.body).toEqual({ error: { code: 'EMPTY_INPUT' } });
+  });
+
+  it.each([
+    'Mera naam Rohit hai, cafe ka website banana hai.',
+    'मुझे एक वेबसाइट चाहिए।',
+    '😀 Need a cafe website.',
+  ])('accepts text containing letters or digits: %s', async (maskedText) => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    mockGeminiSuccess();
+
+    const { response, state } = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'x-forwarded-for': '192.0.2.230' },
+      body: { maskedText },
+    }, response);
+
+    expect(state.status).toBe(200);
   });
 
   it('enforces 5 requests per minute per IP with Retry-After and resets after the window', async () => {

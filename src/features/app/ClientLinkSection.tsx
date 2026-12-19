@@ -975,29 +975,3 @@ export function ClientLinkModal({
   );
 }
 
-interface ClientLinkSectionProps {
-  briefId: string | null;
-  questions: Question[];
-  auditItems: AuditItem[];
-  onMergeAnswers: (
-    linkId: string,
-    answers: ClientAnswer[],
-    storedQuestions: ShareQuestion[],
-  ) => Promise<void>;
-}
-
-export function ClientLinkSection({
-  briefId,
-  questions,
-  auditItems,
-  onMergeAnswers,
-}: ClientLinkSectionProps) {
-  const link = useClientLink({ briefId, questions, auditItems, onMergeAnswers });
-
-  return (
-    <div className="client-link-card">
-      <h3 className="client-link-card-title">Client link</h3>
-      <ClientLinkPanelContent isSignedIn={Boolean(link.user)} link={link} />
-    </div>
-  );
-}

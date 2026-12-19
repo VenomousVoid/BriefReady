@@ -457,28 +457,6 @@ export function EditIcon({ className }: { className?: string }) {
   );
 }
 
-export function CheckSquareIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      className={className}
-      fill="none"
-      height="16"
-      viewBox="0 0 16 16"
-      width="16"
-    >
-      <rect height="11" rx="2" stroke="currentColor" strokeWidth="1.55" width="11" x="2.5" y="2.5" />
-      <path
-        d="M5.5 8.25 7.25 10 10.5 6"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.65"
-      />
-    </svg>
-  );
-}
-
 export function SearchIcon({ className }: { className?: string }) {
   return (
     <svg

@@ -112,7 +112,9 @@ export async function extract(
         ? parseRetryAfter(response.headers?.get?.('Retry-After'))
         : undefined;
       const message =
-        code === 'MODEL_UNAVAILABLE' || response.status === 502 || response.status === 503
+        code === 'EMPTY_INPUT'
+          ? 'Paste a request before analyzing it.'
+          : code === 'MODEL_UNAVAILABLE' || response.status === 502 || response.status === 503
           ? 'The AI is busy right now. Please try again in a minute.'
           : response.status === 429
             ? retryAfterSeconds

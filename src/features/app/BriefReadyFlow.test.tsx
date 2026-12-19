@@ -74,6 +74,48 @@ describe('computeItemChanges', () => {
 });
 
 describe('Two-screen UI rendering', () => {
+  it('shows the inline deadline confirmation and renders TODO unlocked after confirmation', () => {
+    const timelineQuestion: Question = {
+      id: 'timeline',
+      fieldId: 'timeline',
+      text: 'When do you need this?',
+      options: ['Within 1 week', '2-3 weeks', 'About a month'],
+      tier: 'must',
+    };
+    const lockedProps = {
+      title: 'Cafe website',
+      description: 'Website project: Cafe website.',
+      deadline: '',
+      tasks: [],
+      assumedItems: [],
+      pendingCount: 1,
+      deadlineConfirmed: false,
+      timelineQuestion,
+      timelineDraftAnswer: '2-3 weeks',
+      onBackToAnalysis: () => {},
+      onSelectDeadline: () => {},
+      onConfirmDeadline: () => {},
+      onToggleTask: () => {},
+      onEditTask: () => {},
+      onAddTask: () => {},
+      onRemoveTask: () => {},
+      onMoveTask: () => {},
+    };
+    const lockedMarkup = renderToStaticMarkup(createElement(TodoPage, lockedProps));
+    expect(lockedMarkup).toContain('Confirm deadline');
+    expect(lockedMarkup).toContain('2-3 weeks');
+    expect(lockedMarkup).toContain('TODO locked');
+
+    const unlockedMarkup = renderToStaticMarkup(createElement(TodoPage, {
+      ...lockedProps,
+      pendingCount: 0,
+      deadlineConfirmed: true,
+      deadline: '2-3 weeks',
+    }));
+    expect(unlockedMarkup).not.toContain('TODO locked');
+    expect(unlockedMarkup).toContain('Confirmed tasks');
+  });
+
   it('renders Screen 1 with requested headline, subtitle, input, masked preview, floating Analyze button, guest prompt, and no logo or B mark', () => {
     const markup = renderToStaticMarkup(
       createElement(
@@ -126,6 +168,44 @@ describe('Two-screen UI rendering', () => {
     );
     expect(guestScreenOne).toContain('Log in to save your work.');
     expect(guestScreenOne).not.toContain('Log in to save brief');
+  });
+
+  it('disables Analyze and shows the existing empty-input message for emoji-only input', () => {
+    const props = {
+      rawText: '😀🔥',
+      maxLength: 5000,
+      maskAmounts: false,
+      requestMask: { maskedText: '😀🔥', tokenMap: {}, suggestions: [] },
+      revealedTokens: new Set<string>(),
+      customValues: [],
+      selectedText: '',
+      loading: false,
+      progressStage: 'reading' as const,
+      error: '',
+      rateLimited: false,
+      manualNotes: '',
+      onChangeRawText: () => {},
+      onSelectText: () => {},
+      onToggleMaskAmounts: () => {},
+      onHideSelectedText: () => {},
+      onToggleRevealToken: () => {},
+      onRemoveCustomValue: () => {},
+      onAnalyze: () => {},
+      onCancel: () => {},
+      onChangeManualNotes: () => {},
+      onContinueManually: () => {},
+    };
+    const invalidMarkup = renderToStaticMarkup(createElement(ScreenOne, props));
+    expect(invalidMarkup).toContain('disabled=""');
+    expect(invalidMarkup).toContain('Paste a request before analyzing it.');
+
+    const validMarkup = renderToStaticMarkup(createElement(ScreenOne, {
+      ...props,
+      rawText: 'नमस्ते 😀',
+      requestMask: { ...props.requestMask, maskedText: 'नमस्ते 😀' },
+    }));
+    expect(validMarkup).not.toContain('Paste a request before analyzing it.');
+    expect(validMarkup).not.toContain('disabled=""');
   });
 
   it('renders Screen 2 with Start over under nav, side-by-side brief & questions, non-bold rows, More details / Hide details with Original message last, Add client reply below, and floating View details CTA', () => {
@@ -902,7 +982,7 @@ describe('Two-screen UI rendering', () => {
     expect(reopenedMarkup).not.toContain('Disabled until');
     expect(reopenedMarkup).not.toContain('>TODO<');
 
-    // DetailsPage layout: Details | TODO tabs, no Analysis link, no client link section,
+    // DetailsPage layout: floating TODO button, no Analysis link or client link section,
     // exact order (Detailed description -> Scope history -> Analysis breakdown -> Original message),
     // Scope history defaults to latest active tab with badges, date/source, and tooltips
     const detailsVersions = [
@@ -976,6 +1056,7 @@ describe('Two-screen UI rendering', () => {
     expect(detailsMarkup).toContain('Assumed');
     expect(detailsMarkup).toContain('Original message');
     expect(detailsMarkup).toContain('>View TODO<');
+    expect(detailsMarkup).toContain('class="btn btn-primary floating-cta"');
     expect(detailsMarkup.indexOf('Detailed description')).toBeLessThan(detailsMarkup.indexOf('Scope history'));
     expect(detailsMarkup.indexOf('Scope history')).toBeLessThan(detailsMarkup.indexOf('Analysis breakdown'));
     expect(detailsMarkup.indexOf('Analysis breakdown')).toBeLessThan(detailsMarkup.indexOf('Original message'));
@@ -1018,7 +1099,7 @@ describe('Two-screen UI rendering', () => {
     expect(lockedTodoMarkup).toContain('>Analysis<');
     expect(lockedTodoMarkup).toContain('>Download<');
 
-    // Unlocked TodoPage shows Details | TODO tabs (no Analysis back link), tasks, Assumed items, privacy warning, and controls
+    // Unlocked TODO links back to Details and shows tasks, Assumed items, privacy warning, and controls
     const unlockedTodoMarkup = renderToStaticMarkup(
       createElement(TodoPage, {
         title: 'Cafe website',
@@ -1044,7 +1125,6 @@ describe('Two-screen UI rendering', () => {
     expect(unlockedTodoMarkup).not.toContain('>Analysis<');
     expect(unlockedTodoMarkup).toContain('class="btn-subtle"');
     expect(unlockedTodoMarkup).toContain('>Details<');
-    expect(unlockedTodoMarkup).not.toContain('>TODO<');
     expect(unlockedTodoMarkup).toContain('1 of 2 done');
     expect(unlockedTodoMarkup).toContain('2026-12-20');
     expect(unlockedTodoMarkup).toContain('Build website: Cafe website');
@@ -1153,7 +1233,6 @@ describe('Two-screen UI rendering', () => {
         flags: [],
         extractResponse: { projectType: 'website', items: [] },
         scopeChanges: [],
-        onBackToAnalysis: () => {},
         onViewTodo: () => {},
         onUndoAssumption: () => {},
       }),

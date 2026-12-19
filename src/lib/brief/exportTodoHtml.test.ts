@@ -63,6 +63,7 @@ describe('exportTodoHtml', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;&#x2F;script&gt;');
     expect(html).toContain('&lt;img src=x onerror=alert(2)&gt;');
     expect(html).toContain('&lt;svg onload=alert(3)&gt;');
+    expect(html).toContain('&quot;Sun Cafe&quot;');
   });
 
   it('builds clean filenames for download', () => {

@@ -1732,7 +1732,6 @@ select {
   .ui-tooltip,
   .autosave-status-retry,
   .info-icon-btn,
-  .view-tab,
   .version-tab,
   .toast-item {
     animation: none;
@@ -1790,53 +1789,6 @@ select {
     bottom: 1rem;
   }
 }
-/* Top view tabs (Details | TODO) */
-.view-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.view-tab {
-  min-height: 40px;
-  padding: 0.45rem 1rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--brown);
-  font-family: inherit;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.view-tab:hover:not(.is-active) {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.view-tab.is-active {
-  background: var(--green);
-  border-color: var(--green);
-  color: #FFFDF9;
-  font-weight: 700;
-}
-
-.view-tab:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-
 /* Reopened questions notice banner */
 .reopened-reply-notice {
   margin-bottom: 1rem;
@@ -2431,15 +2383,6 @@ select {
 
   .client-link-url-wrap {
     flex-direction: column;
-  }
-
-  .view-tabs {
-    width: 100%;
-  }
-
-  .view-tab {
-    flex: 1 1 0;
-    justify-content: center;
   }
 
   .floating-cta-wrap {

@@ -97,6 +97,9 @@ export function ScreenOne({
     requestStatus ??
     (loading ? 'loading' : rateLimited ? 'rate-limited' : error ? 'failed' : 'idle');
 
+  const hasAnalyzableText = /[\p{L}\p{N}]/u.test(rawText);
+  const showEmptyInputMessage = rawText.length > 0 && !hasAnalyzableText && effectiveStatus === 'idle';
+
   useEffect(() => {
     if (loading && !wasLoadingRef.current) {
       cancelOverlayBtnRef.current?.focus();
@@ -164,6 +167,9 @@ export function ScreenOne({
               rows={10}
               value={rawText}
             />
+            {showEmptyInputMessage && (
+              <p className="quiet-text" role="status">Paste a request before analyzing it.</p>
+            )}
             <div className="input-meta">
               <div className="input-meta-left">
                 <span className="tabular-nums">
@@ -342,7 +348,7 @@ export function ScreenOne({
         <div className="floating-cta-wrap">
           <button
             className="btn btn-primary floating-cta"
-            disabled={!rawText.trim() || loading}
+            disabled={!hasAnalyzableText || loading}
             onClick={onAnalyze}
             type="button"
           >
