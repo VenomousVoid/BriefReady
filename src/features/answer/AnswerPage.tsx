@@ -5,12 +5,14 @@ import {
   isOtherOption,
   normalizeShareOptions,
 } from '../../lib/brief/shareQuestions';
+import { mask } from '../dhruv/privacyAdapter';
 import { RefreshIcon } from '../app/Icons';
 
 type PageState =
   | { type: 'loading' }
   | { type: 'invalid' }
   | { type: 'expired' }
+  | { type: 'revoked' }
   | { type: 'error'; message: string }
   | { type: 'alreadyAnswered' }
   | { type: 'form'; questions: ShareQuestion[]; expiresAt: string }
@@ -76,7 +78,14 @@ export default function AnswerPage() {
       }
 
       if (response.status === 410) {
-        setState({ type: 'expired' });
+        const code = await response.json().catch(() => null);
+        const errorCode =
+          code && typeof code === 'object' && 'error' in code
+            ? (code as { error?: { code?: string } }).error?.code
+            : undefined;
+        if (errorCode === 'LINK_REVOKED') setState({ type: 'revoked' });
+        else if (errorCode === 'ALREADY_ANSWERED') setState({ type: 'alreadyAnswered' });
+        else setState({ type: 'expired' });
         return;
       }
 
@@ -212,7 +221,10 @@ export default function AnswerPage() {
           nextErrors.set(question.id, 'Please tell us what you mean.');
           continue;
         }
-        submissionAnswers.push({ questionId: question.id, otherText: trimmed });
+        submissionAnswers.push({
+          questionId: question.id,
+          otherText: mask(trimmed).maskedText,
+        });
       } else if (isNotSureOption(selectedOption)) {
         submissionAnswers.push({ questionId: question.id, notSure: true });
       } else {
@@ -254,8 +266,20 @@ export default function AnswerPage() {
         return;
       }
 
+      if (response.status === 404) {
+        setState({ type: 'invalid' });
+        return;
+      }
+
       if (response.status === 410) {
-        setState({ type: 'expired' });
+        const code = await response.json().catch(() => null);
+        const errorCode =
+          code && typeof code === 'object' && 'error' in code
+            ? (code as { error?: { code?: string } }).error?.code
+            : undefined;
+        if (errorCode === 'LINK_REVOKED') setState({ type: 'revoked' });
+        else if (errorCode === 'ALREADY_ANSWERED') setState({ type: 'alreadyAnswered' });
+        else setState({ type: 'expired' });
         return;
       }
 
@@ -338,10 +362,7 @@ export default function AnswerPage() {
             </div>
           </div>
           <section className="panel">
-            <p>This link is unknown or no longer valid.</p>
-            <p className="quiet-text">
-              If you received this link recently, check with the person who sent it.
-            </p>
+            <p>This link was not found. Please ask the sender for a new one.</p>
           </section>
         </main>
       </div>
@@ -360,10 +381,25 @@ export default function AnswerPage() {
             </div>
           </div>
           <section className="panel">
-            <p>This link has expired or been revoked.</p>
-            <p className="quiet-text">
-              Contact the person who sent you this link if you need a new one.
-            </p>
+            <p>This link has expired. Please ask the sender for a new one.</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (state.type === 'revoked') {
+    return (
+      <div className="app-shell">
+        <div className="answer-brand">BriefReady</div>
+        <main className="main-content">
+          <div className="screen-header-row">
+            <div>
+              <h1 className="page-title">Link revoked</h1>
+            </div>
+          </div>
+          <section className="panel">
+            <p>This link has been revoked. Please ask the sender for a new one.</p>
           </section>
         </main>
       </div>
@@ -382,10 +418,7 @@ export default function AnswerPage() {
             </div>
           </div>
           <section className="panel">
-            <p>Your answers have already been recorded for this link.</p>
-            <p className="quiet-text">
-              You can only submit answers once. If you need to make changes, contact the person who sent you this link.
-            </p>
+            <p>This link has already been answered.</p>
           </section>
         </main>
       </div>

@@ -5,6 +5,12 @@ import { getServiceClient, hashToken } from './_clientLink.js';
 const MAX_ANSWERS = 50;
 const MAX_BODY_SIZE = 10 * 1024; // ~10 KB
 
+function maskDefensiveFreeText(value: string): string {
+  return value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[[EMAIL_?]]')
+    .replace(/(?<!\d)(?:\+?\d[\d\s().-]{7,}\d)(?!\d)/g, '[[PHONE_?]]');
+}
+
 const getActionSchema = z.object({
   action: z.literal('get'),
   token: z.string().min(1),
@@ -13,21 +19,7 @@ const getActionSchema = z.object({
 const submitActionSchema = z.object({
   action: z.literal('submit'),
   token: z.string().min(1),
-  answers: z.array(ClientAnswerSchema)
-    .max(MAX_ANSWERS, `answers must contain at most ${MAX_ANSWERS} entries`)
-    .superRefine((answers, ctx) => {
-      const seen = new Set<string>();
-      for (const [index, answer] of answers.entries()) {
-        if (seen.has(answer.questionId)) {
-          ctx.addIssue({
-            code: 'custom',
-            path: [index, 'questionId'],
-            message: 'Duplicate questionId',
-          });
-        }
-        seen.add(answer.questionId);
-      }
-    }),
+  answers: z.array(z.unknown()).max(MAX_ANSWERS),
 });
 
 const actionSchema = z.discriminatedUnion('action', [
@@ -71,6 +63,15 @@ export default async function handler(request: ApiRequest, response: ApiResponse
 
   const parsedAction = actionSchema.safeParse(request.body);
   if (!parsedAction.success) {
+    const body = request.body;
+    if (
+      body &&
+      typeof body === 'object' &&
+      'action' in body &&
+      body.action === 'submit'
+    ) {
+      return errorResponse(response, 400, 'INVALID_ANSWER');
+    }
     return errorResponse(response, 400, 'INVALID_REQUEST');
   }
 
@@ -89,14 +90,20 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         .single();
 
       if (fetchError || !link) {
-        return errorResponse(response, 404, 'NOT_FOUND');
+        return errorResponse(response, 404, 'LINK_NOT_FOUND');
       }
 
       const now = new Date();
       const expiresAt = new Date(link.expires_at);
 
-      if (link.revoked_at || expiresAt <= now) {
+      if (link.revoked_at) {
+        return errorResponse(response, 410, 'LINK_REVOKED');
+      }
+      if (expiresAt <= now) {
         return errorResponse(response, 410, 'LINK_EXPIRED');
+      }
+      if (link.submitted_at) {
+        return errorResponse(response, 410, 'ALREADY_ANSWERED');
       }
 
       return response.status(200).json({
@@ -110,31 +117,98 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       const { token, answers } = action;
       const tokenHash = hashToken(token);
 
-      // Verify all questionIds exist in stored questions
       const { data: link, error: fetchError } = await supabase
         .from('client_links')
-        .select('questions')
+        .select('questions, expires_at, revoked_at, submitted_at')
         .eq('token_hash', tokenHash)
         .single();
 
       if (fetchError || !link) {
-        return errorResponse(response, 404, 'NOT_FOUND');
+        return errorResponse(response, 404, 'LINK_NOT_FOUND');
+      }
+      if (link.revoked_at) {
+        return errorResponse(response, 410, 'LINK_REVOKED');
+      }
+      if (new Date(link.expires_at) <= new Date()) {
+        return errorResponse(response, 410, 'LINK_EXPIRED');
+      }
+      if (link.submitted_at) {
+        return errorResponse(response, 410, 'ALREADY_ANSWERED');
       }
 
-      const storedQuestions = link.questions as Array<{ id: string }>;
-      const validQuestionIds = new Set(storedQuestions.map((q) => q.id));
+      const parsedAnswers = z.array(ClientAnswerSchema).max(MAX_ANSWERS).safeParse(answers);
+      if (!parsedAnswers.success) {
+        return errorResponse(response, 400, 'INVALID_ANSWER');
+      }
 
-      for (const answer of answers) {
-        if (!validQuestionIds.has(answer.questionId)) {
-          return errorResponse(response, 400, 'INVALID_QUESTION_ID');
+      const storedQuestions = link.questions as Array<{
+        id: string;
+        options: Array<{ id: string; label: string }>;
+      }>;
+      const storedQuestionMap = new Map(
+        storedQuestions.map((question) => [question.id, question]),
+      );
+      const seenQuestionIds = new Set<string>();
+
+      if (parsedAnswers.data.length > storedQuestions.length) {
+        return errorResponse(response, 400, 'INVALID_ANSWER');
+      }
+
+      for (const answer of parsedAnswers.data) {
+        if (seenQuestionIds.has(answer.questionId)) {
+          return errorResponse(response, 400, 'INVALID_ANSWER');
+        }
+        seenQuestionIds.add(answer.questionId);
+
+        const question = storedQuestionMap.get(answer.questionId);
+        if (!question) {
+          return errorResponse(response, 400, 'INVALID_ANSWER');
+        }
+
+        if (answer.optionId !== undefined) {
+          const option = question.options.find((candidate) => candidate.id === answer.optionId);
+          if (!option) {
+            return errorResponse(response, 400, 'INVALID_ANSWER');
+          }
+          const normalizedLabel = option.label.trim().toLowerCase();
+          if (normalizedLabel === 'other' || answer.optionId === 'other') {
+            return errorResponse(response, 400, 'INVALID_ANSWER');
+          }
+        } else if (answer.otherText !== undefined) {
+          const otherOption = question.options.find((candidate) =>
+            candidate.id === 'other' ||
+            candidate.label.trim().toLowerCase() === 'other',
+          );
+          if (!otherOption) {
+            return errorResponse(response, 400, 'INVALID_ANSWER');
+          }
+        } else if (answer.notSure !== undefined) {
+          const notSureOption = question.options.find((candidate) =>
+            candidate.id === 'not-sure' ||
+            candidate.label.trim().toLowerCase() === 'not sure',
+          );
+          if (!notSureOption) {
+            return errorResponse(response, 400, 'INVALID_ANSWER');
+          }
+        } else {
+          return errorResponse(response, 400, 'INVALID_ANSWER');
         }
       }
+
+      const maskedAnswers = parsedAnswers.data.map((answer) =>
+        answer.otherText !== undefined
+          ? {
+              ...answer,
+              otherText: Array.from(maskDefensiveFreeText(answer.otherText)).slice(0, 500).join(''),
+            }
+          : answer,
+      );
 
       // Atomic update: only succeed if not already submitted, not revoked, and not expired
       const { data: updated, error: updateError } = await supabase
         .from('client_links')
         .update({
-          answers,
+          answers: maskedAnswers,
           submitted_at: new Date().toISOString(),
         })
         .eq('token_hash', tokenHash)
@@ -145,7 +219,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         .single();
 
       if (updateError || !updated) {
-        return errorResponse(response, 409, 'ALREADY_SUBMITTED_OR_INVALID');
+        return errorResponse(response, 410, 'ALREADY_ANSWERED');
       }
 
       return response.status(200).json({ submitted: true });
