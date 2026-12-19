@@ -55,6 +55,9 @@ const ERROR_TITLES: Record<
   failed: 'Failed',
 };
 
+export const ENGLISH_SAMPLE_MESSAGE =
+  'Hi, I am Priya Sharma from Roast & Bean Cafe. We need a website for our cafe soon with a menu, photo gallery, table booking form, and Google Maps location. Warm minimal style is preferred. Budget is around $1,200 and up to 2 rounds of revisions. Call me at 555-014-8820 or email priya@roastbean.example.';
+
 export const HINGLISH_SAMPLE_MESSAGE =
   'Namaste, mera naam Rohit Verma hai. Hamari bakery ke liye ek website banana hai jaldi. Menu, photo gallery aur contact form chahiye, colours dark aur premium type rakhna. Budget flexible hai aur 3 revisions tak theek hai. 9876543210 pe WhatsApp ya call karna.';
 
@@ -115,7 +118,7 @@ export function ScreenOne({
         <div className="page-intro">
           <h1 className="page-title">Make it make sense.</h1>
           <p className="page-subtitle">
-            Paste your client&apos;s message to see what&apos;s clear, what&apos;s missing and what to ask next. Hidden values stay in your browser; only the masked preview is sent for analysis.
+            Paste your client&apos;s message below, review what gets hidden, and click Analyze to turn it into a clear brief and checklist.
           </p>
           {authConfigured && !isSignedIn && (
             <p className="guest-save-line">Log in to save your work.</p>
@@ -129,14 +132,24 @@ export function ScreenOne({
               <label className="field-label" htmlFor="client-request">
                 Paste or write the client request
               </label>
-              <button
-                className="btn btn-link btn-compact"
-                disabled={loading}
-                onClick={() => onChangeRawText(HINGLISH_SAMPLE_MESSAGE)}
-                type="button"
-              >
-                Try a Hinglish sample
-              </button>
+              <div className="sample-buttons-row">
+                <button
+                  className="btn btn-secondary btn-compact"
+                  disabled={loading}
+                  onClick={() => onChangeRawText(ENGLISH_SAMPLE_MESSAGE)}
+                  type="button"
+                >
+                  Try a sample message
+                </button>
+                <button
+                  className="btn btn-secondary btn-compact"
+                  disabled={loading}
+                  onClick={() => onChangeRawText(HINGLISH_SAMPLE_MESSAGE)}
+                  type="button"
+                >
+                  Try a Hinglish sample
+                </button>
+              </div>
             </div>
             <textarea
               id="client-request"
@@ -333,8 +346,9 @@ export function ScreenOne({
             onClick={onAnalyze}
             type="button"
           >
+            {loading && <span aria-hidden="true" className="spinner" />}
             <span>{loading ? 'Analyzing…' : 'Analyze'}</span>
-            <ArrowRightIcon />
+            {!loading && <ArrowRightIcon />}
           </button>
         </div>
       </div>

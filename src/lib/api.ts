@@ -111,13 +111,14 @@ export async function extract(
       const retryAfterSeconds = response.status === 429
         ? parseRetryAfter(response.headers?.get?.('Retry-After'))
         : undefined;
-      const message = code === 'MODEL_UNAVAILABLE'
-        ? 'The AI service is busy, please try again in a minute'
-        : response.status === 429
-          ? retryAfterSeconds
-            ? `Rate limit reached. Please wait ${formatWaitDuration(retryAfterSeconds)} before trying again.`
-            : 'Rate limit reached. Please wait a moment before trying again.'
-          : `Extraction request failed (${code}).`;
+      const message =
+        code === 'MODEL_UNAVAILABLE' || response.status === 502 || response.status === 503
+          ? 'The AI is busy right now, please try again'
+          : response.status === 429
+            ? retryAfterSeconds
+              ? `Rate limit reached. Please wait ${formatWaitDuration(retryAfterSeconds)} before trying again.`
+              : 'Rate limit reached. Please wait a moment before trying again.'
+            : `Extraction request failed (${code}).`;
       throw new ExtractApiError(message, code, response.status, retryAfterSeconds);
     }
 

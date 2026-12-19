@@ -192,20 +192,30 @@ describe('pipeline', () => {
     expect(classifyPipelineErrorStatus(new Error('Network down'))).toBe('failed');
   });
 
-  it('shows a clear busy message for MODEL_UNAVAILABLE', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
+  it('shows a clear busy message for MODEL_UNAVAILABLE and 502', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: false,
       status: 503,
       headers: new Headers(),
       json: async () => ({ error: { code: 'MODEL_UNAVAILABLE' } }),
+    }).mockResolvedValueOnce({
+      ok: false,
+      status: 502,
+      headers: new Headers(),
+      json: async () => ({ error: { code: 'EXTRACTION_FAILED' } }),
     });
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(api.extract('masked request')).rejects.toMatchObject({
       code: 'MODEL_UNAVAILABLE',
       status: 503,
-      message: 'The AI service is busy, please try again in a minute',
+      message: 'The AI is busy right now, please try again',
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(api.extract('masked request')).rejects.toMatchObject({
+      code: 'EXTRACTION_FAILED',
+      status: 502,
+      message: 'The AI is busy right now, please try again',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

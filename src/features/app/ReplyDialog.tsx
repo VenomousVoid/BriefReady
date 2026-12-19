@@ -333,8 +333,8 @@ export function ReplyDialog({
           onClick={() => onSubmit(false)}
           type="button"
         >
-          <ReplyIcon />
-          <span>Submit</span>
+          {loading ? <span aria-hidden="true" className="spinner" /> : <ReplyIcon />}
+          <span>{loading ? 'Submitting…' : 'Submit'}</span>
         </button>
         <button
           className="btn btn-secondary"

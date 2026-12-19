@@ -60,9 +60,10 @@ import { buildClientMessage, computeItemChanges } from './clientMessage';
 import { DetailsPage } from './DetailsPage';
 import { ReplyDialog } from './ReplyDialog';
 import { ScreenOne } from './ScreenOne';
-import { ScreenTwo } from './ScreenTwo';
+import { ScreenTwo, type AutosaveState } from './ScreenTwo';
 import { SiteHeader } from './SiteHeader';
 import { TodoPage } from './TodoPage';
+import { useToast } from './Toast';
 
 const MAX_LENGTH = MAX_INPUT_LENGTH;
 
@@ -130,12 +131,15 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     buildAuthStashSnapshot,
   } = useBrief();
   const { isConfigured: authConfigured, user, authBusy, signInWithGoogle } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [revealedTokens, setRevealedTokens] = useState<Set<string>>(() => new Set());
   const [selectedText, setSelectedText] = useState('');
   const [activeView, setActiveView] = useState<'review' | 'details' | 'todo'>('review');
+  const [reopenedFromReply, setReopenedFromReply] = useState(false);
+  const [mergedBannerMessage, setMergedBannerMessage] = useState('');
   const [gazetteerLoaded, setGazetteerLoaded] = useState(() => isGazetteerLoaded());
 
   const [requestLoading, setRequestLoading] = useState(false);
@@ -159,6 +163,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [copyError, setCopyError] = useState('');
 
   const [savingBrief, setSavingBrief] = useState(false);
+  const [autosaveState, setAutosaveState] = useState<AutosaveState>('idle');
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [relativeNow, setRelativeNow] = useState(() => Date.now());
   const [saveStatus, setSaveStatus] = useState('');
   const [saveError, setSaveError] = useState('');
 
@@ -169,6 +176,17 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const replyRunIdRef = useRef(0);
   const briefCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const questionsCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightSaveRef = useRef(false);
+  const pendingFollowupSaveRef = useRef(false);
+  const activeBriefIdRef = useRef<string | null>(activeBriefId);
+  const lastSavedFingerprintRef = useRef<string | null>(null);
+  const lastLoadedBriefIdRef = useRef<string | null>(loadedFromCloud ? activeBriefId : null);
+  const latestSaveFnRef = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    activeBriefIdRef.current = activeBriefId;
+  }, [activeBriefId]);
 
   const isSampleMode = sampleMode || (rawText === sampleRequest && extractResponse === sampleResponse);
 
@@ -277,13 +295,28 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
 
   useEffect(() => {
     if (!requestedView || !hasAnalysis) return;
-    if (requestedView === 'details' && pendingQuestions.length > 0) {
+    if (pendingQuestions.length > 0) {
       setActiveView('review');
+    } else if (requestedView === 'review') {
+      setActiveView('details');
     } else {
       setActiveView(requestedView);
     }
     clearRequestedView();
   }, [requestedView, hasAnalysis, pendingQuestions.length, clearRequestedView]);
+
+  // Flow rule: once all questions are settled, automatically show Details and leave Brief review.
+  useEffect(() => {
+    if (!hasAnalysis) return;
+    if (pendingQuestions.length === 0) {
+      setReopenedFromReply(false);
+      if (activeView === 'review') {
+        setActiveView('details');
+      }
+    } else if (activeView !== 'review') {
+      setActiveView('review');
+    }
+  }, [hasAnalysis, pendingQuestions.length, activeView]);
 
   useEffect(() => {
     if (gazetteerLoaded) return;
@@ -306,6 +339,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       replyAbortRef.current?.abort();
       if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
       if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
   }, []);
 
@@ -370,6 +404,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setSaveStatus('');
     setSaveError('');
     setActiveView('review');
+    setReopenedFromReply(false);
     setDismissedTodoSourceIds([]);
     setTodoTasks(null);
     setEditedBrief(null);
@@ -444,6 +479,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setSaveStatus('');
     setSaveError('');
     setActiveView('review');
+    setReopenedFromReply(false);
+    setMergedBannerMessage('');
     setDismissedTodoSourceIds([]);
     setEditedBrief(null);
     setEditedBriefAckGenerated(null);
@@ -468,6 +505,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   }
 
   async function analyzeRequest() {
+    if (requestLoading) return;
     if (!rawText.trim()) {
       setRequestStatus('failed');
       setRequestError('Paste a request before analyzing it.');
@@ -523,6 +561,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setSaveStatus('');
     setSaveError('');
     setActiveView('review');
+    setReopenedFromReply(false);
+    setMergedBannerMessage('');
     setDismissedTodoSourceIds([]);
     setTodoTasks(null);
     setEditedBrief(null);
@@ -595,6 +635,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setSaveStatus('');
     setSaveError('');
     setActiveView('review');
+    setReopenedFromReply(false);
     setDismissedTodoSourceIds([]);
     setTodoTasks(null);
     setEditedBrief(null);
@@ -632,9 +673,21 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       // Apply all answers in one pure function call
       const mergeResult = mergeClientAnswers(auditItems, questions, storedQuestions, clientAnswers);
 
+      const nextQuestions = questions.map((question) =>
+        mergeResult.answeredQuestions.some((answered) => answered.id === question.id)
+          ? { ...question, answer: mergeResult.answeredQuestions.find((a) => a.id === question.id)?.answer }
+          : question,
+      );
+      const nextPending = getPendingQuestions(nextQuestions, mergeResult.updatedItems);
+      if (pendingQuestions.length === 0 && nextPending.length > 0) {
+        setReopenedFromReply(true);
+        setActiveView('review');
+      }
+
       // Save ONCE with the complete new state
       setAuditItems(mergeResult.updatedItems);
       
+      const nextVersionNumber = (versions.length || 1) + 1;
       setVersions((current) => {
         const history = current.length
           ? current
@@ -652,12 +705,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         ];
       });
       
-      setQuestions((current) =>
-        current.map((question) =>
-          mergeResult.answeredQuestions.some((answered) => answered.id === question.id)
-            ? { ...question, answer: mergeResult.answeredQuestions.find((a) => a.id === question.id)?.answer }
-            : question,
-        ),
+      setQuestions(nextQuestions);
+      setMergedBannerMessage(
+        `Client answers were merged into Version ${nextVersionNumber} (${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} applied).`,
       );
 
       // Save to database
@@ -683,8 +733,10 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           dismissedTodoSourceIds,
         });
 
-        await saveUserBrief(user.id, payload, nextTokenMap, activeBriefId);
+        await saveUserBrief(user.id, payload, nextTokenMap, activeBriefIdRef.current ?? activeBriefId);
         setSubmittedTokenMap(nextTokenMap);
+        setAutosaveState('saved');
+        setLastSavedAt(Date.now());
       }
 
       // Mark as merged
@@ -709,10 +761,11 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       }
 
       // Show result message
-      setSaveStatus(
+      const mergedSummary =
         `Merged ${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} ` +
-        `(${mergeResult.leftOpenCount} left open, ${mergeResult.skippedCount} skipped)`
-      );
+        `(${mergeResult.leftOpenCount} left open, ${mergeResult.skippedCount} skipped)`;
+      setSaveStatus(mergedSummary);
+      showToast('Client answers merged into a new version');
     } catch (error) {
       console.error('Merge client answers failed:', error);
       setSaveError('Could not merge answers. Please try again.');
@@ -894,6 +947,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   }
 
   async function submitReply(answersOnly = false) {
+    if (replyLoading) return;
     if (!replyText.trim()) {
       setReplyStatus('failed');
       setReplyError('Paste a client reply before submitting.');
@@ -946,6 +1000,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           [rawText, parsed.updatedItems, agreedItems, questions, scopeChanges, manualNotes],
           approved.tokenMap,
         );
+        const nextQuestions = questions.map((question) =>
+          parsed.answeredQuestions.find((answer) => answer.id === question.id) ?? question
+        );
+        const nextPending = getPendingQuestions(nextQuestions, parsed.updatedItems);
+        if (pendingQuestions.length === 0 && nextPending.length > 0) {
+          setReopenedFromReply(true);
+          setActiveView('review');
+        }
         setSubmittedTokenMap(approved.tokenMap);
         setMaskedReplies((current) => [...current, approved.maskedText]);
         setMissingTokenMap(nextMissing.length > 0);
@@ -955,9 +1017,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
           const history = current.length ? current : [createBriefVersion(crypto.randomUUID(), auditItems, extractResponse, 1, 'initial')];
           return [...history, createBriefVersion(history[0].briefId, parsed.updatedItems, extractResponse, history.length + 1, 'reply', history[history.length - 1])];
         });
-        setQuestions((current) => current.map((question) =>
-          parsed.answeredQuestions.find((answer) => answer.id === question.id) ?? question
-        ));
+        setQuestions(nextQuestions);
         setScopeChanges(buildAnsweredScopeDiffs(parsed.answeredQuestions, [], parsed.updatedItems));
         setReplyStatus('idle');
         setReplyOpen(false);
@@ -1002,6 +1062,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         [rawText, merged.updatedItems, agreedItems, questions, scopeChanges, manualNotes],
         approved.tokenMap,
       );
+      const nextQuestions = questions.map((question) =>
+        answeredById.get(question.id) ?? question
+      );
+      const nextPending = getPendingQuestions(nextQuestions, merged.updatedItems);
+      if (pendingQuestions.length === 0 && nextPending.length > 0) {
+        setReopenedFromReply(true);
+        setActiveView('review');
+      }
       setSubmittedTokenMap(approved.tokenMap);
       setMaskedReplies((current) => [...current, approved.maskedText]);
       setMissingTokenMap(nextMissing.length > 0);
@@ -1011,9 +1079,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         const history = current.length ? current : [createBriefVersion(crypto.randomUUID(), auditItems, extractResponse, 1, 'initial')];
         return [...history, createBriefVersion(history[0].briefId, merged.updatedItems, result.extractResponse, history.length + 1, 'reply', history[history.length - 1])];
       });
-      setQuestions((current) => current.map((question) =>
-        answeredById.get(question.id) ?? question
-      ));
+      setQuestions(nextQuestions);
       const baseDiff = diffScope(agreedItems, result.extractResponse, approved.maskedText);
       setScopeChanges(buildAnsweredScopeDiffs(parsed.answeredQuestions, baseDiff, merged.updatedItems));
       setReplyStatus('idle');
@@ -1038,11 +1104,60 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     }
   }
 
+  const briefSaveFingerprint = useMemo(() => {
+    if (!extractResponse) return '';
+    return JSON.stringify({
+      rawText,
+      maskedReplies,
+      extractResponse,
+      auditItems,
+      versions,
+      questions,
+      agreedItems,
+      scopeChanges,
+      itemChanges,
+      draftAnswers,
+      otherDrafts,
+      manualNotes,
+      manualFallback,
+      maskAmounts,
+      customValues,
+      todoTasks,
+      dismissedTodoSourceIds,
+    });
+  }, [
+    rawText,
+    maskedReplies,
+    extractResponse,
+    auditItems,
+    versions,
+    questions,
+    agreedItems,
+    scopeChanges,
+    itemChanges,
+    draftAnswers,
+    otherDrafts,
+    manualNotes,
+    manualFallback,
+    maskAmounts,
+    customValues,
+    todoTasks,
+    dismissedTodoSourceIds,
+  ]);
+
   async function handleSaveBrief() {
-    if (!user || !extractResponse) return;
+    if (!authConfigured || !user || !extractResponse) return;
+    if (inFlightSaveRef.current) {
+      pendingFollowupSaveRef.current = true;
+      return;
+    }
+
+    inFlightSaveRef.current = true;
+    const capturedFingerprint = briefSaveFingerprint;
     setSavingBrief(true);
-    setSaveStatus('');
+    setAutosaveState('saving');
     setSaveError('');
+
     try {
       const { payload, tokenMap: nextTokenMap } = buildBriefSavePayload({
         rawText,
@@ -1064,18 +1179,119 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         todoTasks,
         dismissedTodoSourceIds,
       });
-      const wasExisting = Boolean(activeBriefId);
-      const saved = await saveUserBrief(user.id, payload, nextTokenMap, activeBriefId);
+      const existingId = activeBriefIdRef.current;
+      const saved = await saveUserBrief(user.id, payload, nextTokenMap, existingId);
+      activeBriefIdRef.current = saved.id;
+      lastLoadedBriefIdRef.current = saved.id;
+      const wasFirstSave = lastSavedFingerprintRef.current === null;
+      lastSavedFingerprintRef.current = capturedFingerprint;
       setActiveBriefId(saved.id);
       setLoadedFromCloud(true);
       setSubmittedTokenMap(nextTokenMap);
-      setSaveStatus(wasExisting ? 'Brief updated.' : 'Brief saved.');
+      setLastSavedAt(Date.now());
+      setRelativeNow(Date.now());
+      setAutosaveState('saved');
+      setSaveStatus((current) => (current.startsWith('Merged ') ? current : 'All changes saved'));
+      if (wasFirstSave) {
+        showToast('Brief saved to your account');
+      }
     } catch (error) {
+      setAutosaveState('error');
       setSaveError(error instanceof Error ? error.message : 'Could not save brief.');
     } finally {
+      inFlightSaveRef.current = false;
       setSavingBrief(false);
+      if (pendingFollowupSaveRef.current) {
+        pendingFollowupSaveRef.current = false;
+        if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = setTimeout(() => {
+          autosaveTimerRef.current = null;
+          void latestSaveFnRef.current();
+        }, 0);
+      }
     }
   }
+
+  latestSaveFnRef.current = handleSaveBrief;
+
+  useEffect(() => {
+    if (!authConfigured || !user || !extractResponse || requestLoading) {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      if (!user || !extractResponse) {
+        lastSavedFingerprintRef.current = null;
+        lastLoadedBriefIdRef.current = null;
+        setAutosaveState('idle');
+        setLastSavedAt(null);
+      }
+      return;
+    }
+
+    // When a saved brief was just loaded from the dashboard, treat its initial state as already saved.
+    if (loadedFromCloud && activeBriefId && activeBriefId !== lastLoadedBriefIdRef.current) {
+      lastLoadedBriefIdRef.current = activeBriefId;
+      lastSavedFingerprintRef.current = briefSaveFingerprint;
+      setAutosaveState('saved');
+      setLastSavedAt(Date.now());
+      setRelativeNow(Date.now());
+      return;
+    }
+
+    // Opening the sample brief while signed in shouldn't write a row until the user changes something.
+    if (isSampleMode && !activeBriefId && lastSavedFingerprintRef.current === null) {
+      lastSavedFingerprintRef.current = briefSaveFingerprint;
+      return;
+    }
+
+    if (lastSavedFingerprintRef.current === briefSaveFingerprint) {
+      return;
+    }
+
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+    }
+    setAutosaveState('saving');
+    autosaveTimerRef.current = setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void latestSaveFnRef.current();
+    }, 800);
+
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+    };
+  }, [
+    authConfigured,
+    user,
+    extractResponse,
+    requestLoading,
+    loadedFromCloud,
+    activeBriefId,
+    isSampleMode,
+    briefSaveFingerprint,
+  ]);
+
+  useEffect(() => {
+    if (autosaveState !== 'saved' || lastSavedAt === null) return;
+    const interval = setInterval(() => {
+      setRelativeNow(Date.now());
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [autosaveState, lastSavedAt]);
+
+  const savedLabel = useMemo(() => {
+    if (lastSavedAt === null) return 'just now';
+    const elapsedSeconds = Math.max(0, Math.floor((relativeNow - lastSavedAt) / 1000));
+    if (elapsedSeconds < 60) return 'just now';
+    const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+    if (elapsedMinutes < 60) return `${elapsedMinutes}m ago`;
+    const elapsedHours = Math.floor(elapsedMinutes / 60);
+    return `${elapsedHours}h ago`;
+  }, [lastSavedAt, relativeNow]);
 
   function markVersionAgreed(versionId: string) {
     const target = versions.find((version) => version.id === versionId);
@@ -1119,6 +1335,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
       setBriefCopied(true);
       setCopyError('');
+      showToast('Brief copied to clipboard');
       briefCopyTimerRef.current = setTimeout(() => {
         setBriefCopied(false);
         briefCopyTimerRef.current = null;
@@ -1126,6 +1343,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     } catch {
       setCopyError('Could not access the clipboard in this browser.');
       setBriefCopied(false);
+      showToast('Could not copy brief', 'error');
     }
   }
 
@@ -1136,6 +1354,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
       setQuestionsCopied(true);
       setCopyError('');
+      showToast('Questions copied to clipboard');
       questionsCopyTimerRef.current = setTimeout(() => {
         setQuestionsCopied(false);
         questionsCopyTimerRef.current = null;
@@ -1143,6 +1362,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     } catch {
       setCopyError('Could not access the clipboard in this browser.');
       setQuestionsCopied(false);
+      showToast('Could not copy questions', 'error');
     }
   }
 
@@ -1161,12 +1381,20 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setReplyRateLimited(false);
     if (briefCopyTimerRef.current) clearTimeout(briefCopyTimerRef.current);
     if (questionsCopyTimerRef.current) clearTimeout(questionsCopyTimerRef.current);
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    activeBriefIdRef.current = null;
+    lastSavedFingerprintRef.current = null;
+    lastLoadedBriefIdRef.current = null;
     setBriefCopied(false);
     setQuestionsCopied(false);
     setCopyError('');
+    setAutosaveState('idle');
+    setLastSavedAt(null);
     setSaveStatus('');
     setSaveError('');
     setActiveView('review');
+    setReopenedFromReply(false);
+    setMergedBannerMessage('');
     setDismissedTodoSourceIds([]);
     if (sampleData) {
       navigate('/');
@@ -1215,7 +1443,25 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onChangeManualNotes={setManualNotes}
             onContinueManually={continueManually}
           />
-        ) : activeView === 'details' && pendingQuestions.length === 0 ? (
+        ) : pendingQuestions.length === 0 && activeView === 'todo' ? (
+          <TodoPage
+            title={todoTitle}
+            description={projectDescription}
+            deadline={confirmedDeadline}
+            tasks={syncedTodoTasks}
+            assumedItems={assumedSummaryItems}
+            pendingCount={pendingQuestions.length}
+            deadlineConfirmed={deadlineConfirmed}
+            onBackToAnalysis={() => setActiveView('review')}
+            onViewDetails={() => setActiveView('details')}
+            onToggleTask={toggleTodoTask}
+            onEditTask={editTodoTask}
+            onAddTask={addTodoTask}
+            onRemoveTask={removeTodoTask}
+            onMoveTask={moveTodoTask}
+            onUndoAssumption={undoAssumption}
+          />
+        ) : pendingQuestions.length === 0 ? (
           <DetailsPage
             rawText={rawText}
             visibleAuditItems={visibleAuditItems}
@@ -1228,27 +1474,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             versions={versions}
             questions={questions}
             briefId={activeBriefId}
+            mergedBannerMessage={mergedBannerMessage}
             onMarkAgreed={markVersionAgreed}
-            onBackToAnalysis={() => setActiveView('review')}
             onViewTodo={() => setActiveView('todo')}
-            onUndoAssumption={undoAssumption}
-            onMergeClientAnswers={handleMergeClientAnswers}
-          />
-        ) : activeView === 'todo' ? (
-          <TodoPage
-            title={todoTitle}
-            description={projectDescription}
-            deadline={confirmedDeadline}
-            tasks={syncedTodoTasks}
-            assumedItems={assumedSummaryItems}
-            pendingCount={pendingQuestions.length}
-            deadlineConfirmed={deadlineConfirmed}
-            onBackToAnalysis={() => setActiveView('review')}
-            onToggleTask={toggleTodoTask}
-            onEditTask={editTodoTask}
-            onAddTask={addTodoTask}
-            onRemoveTask={removeTodoTask}
-            onMoveTask={moveTodoTask}
             onUndoAssumption={undoAssumption}
           />
         ) : (
@@ -1279,9 +1507,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             isSignedIn={Boolean(user)}
             authBusy={authBusy}
             savingBrief={savingBrief}
+            autosaveState={autosaveState}
+            savedLabel={savedLabel}
             saveStatus={saveStatus}
             saveError={saveError}
             missingTokenMap={missingTokenMap}
+            reopenedFromReply={reopenedFromReply}
+            mergedBannerMessage={mergedBannerMessage}
             deadlineConfirmed={deadlineConfirmed}
             briefId={activeBriefId}
             allQuestions={questions}
@@ -1303,6 +1535,9 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onViewTodo={() => setActiveView('todo')}
             onSignInToSave={handleSignInToSave}
             onSaveBrief={() => {
+              void handleSaveBrief();
+            }}
+            onRetrySave={() => {
               void handleSaveBrief();
             }}
             onMergeClientAnswers={handleMergeClientAnswers}

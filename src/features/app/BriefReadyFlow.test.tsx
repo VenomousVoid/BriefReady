@@ -86,8 +86,9 @@ describe('Two-screen UI rendering', () => {
     expect(markup).toContain('BriefReady');
     expect(markup).toContain('Make it make sense.');
     expect(markup).toContain(
-      'Paste your client&#x27;s message to see what&#x27;s clear, what&#x27;s missing and what to ask next. Hidden values stay in your browser; only the masked preview is sent for analysis.',
+      'Paste your client&#x27;s message below, review what gets hidden, and click Analyze to turn it into a clear brief and checklist.',
     );
+    expect(markup).not.toContain('Privacy check:');
     expect(markup).toContain('Client message');
     expect(markup).toContain('Masked preview');
     expect(markup).toContain('floating-cta');
@@ -184,8 +185,9 @@ describe('Two-screen UI rendering', () => {
     expect(markup).toContain('Include quotes when copying');
     expect(markup).not.toContain('Show quotes');
     expect(markup).toContain('Copy brief');
-    expect(markup).toContain('Copy questions');
+    expect(markup).toContain('Client link');
     expect(markup).toContain('Add client reply');
+    expect(markup).toContain('Copy questions');
     expect(markup).toContain('Updated');
     expect(markup).toContain('New');
     expect(markup).toContain('<details class="brief-row-details">');
@@ -193,14 +195,24 @@ describe('Two-screen UI rendering', () => {
     expect(markup).toContain('<details class="more-details">');
     expect(markup).toContain('More details');
     expect(markup).not.toContain('<details class="more-details" open');
-    expect(markup.indexOf('More details')).toBeLessThan(markup.indexOf('Add client reply'));
+
+    // Questions toolbar order: [Client link] [Add client reply] [Copy questions]
+    expect(markup.indexOf('Client link')).toBeLessThan(markup.indexOf('Add client reply'));
+    expect(markup.indexOf('Add client reply')).toBeLessThan(markup.indexOf('Copy questions'));
+    // Standalone bottom Add client reply button and inline Client link card are removed
+    expect(markup).not.toContain('center-action');
+    expect(markup).not.toContain('client-link-card');
+    // Top-right TODO button and Disabled until text are removed
+    expect(markup).not.toContain('todo-nav-status');
+    expect(markup).not.toContain('Disabled until');
 
     // Original message is NOT above the brief; it sits last inside More details
     expect(markup.indexOf('Project brief')).toBeLessThan(markup.indexOf('Original message'));
     expect(markup.indexOf('Reply scope comparison')).toBeLessThan(markup.indexOf('Original message'));
 
-    // Floating View details button is disabled with remaining question count
+    // Floating View details button is disabled with remaining question count and clear descriptor caption
     expect(markup).toContain('View details · 1 question left');
+    expect(markup).toContain('Unlocks summary &amp; TODO once answered');
     expect(markup).toContain('disabled=""');
 
     // Closed summary shows item's own name as regular weight (not <strong>)
@@ -234,6 +246,7 @@ describe('Two-screen UI rendering', () => {
     expect(openReadyMarkup).not.toContain('Brief copied.');
     expect(openReadyMarkup).not.toContain('Questions copied.');
     expect(openReadyMarkup).toContain('>View details<');
+    expect(openReadyMarkup).toContain('Open scope summary &amp; TODO list');
   });
 
   it('renders Screen 2 with cafe sample data cleanly and without logo or B mark', async () => {
@@ -334,23 +347,70 @@ describe('Two-screen UI rendering', () => {
         authConfigured: true,
         isSignedIn: false,
         missingTokenMap: true,
+        defaultClientLinkOpen: true,
       }),
     );
-    expect(guestMarkup).toContain('Log in to save brief');
-    expect(guestMarkup).toContain(
-      'Only the masked version is saved. Anything you left unhidden is saved as written.',
-    );
+    expect(guestMarkup).toContain('Log in to save');
+    expect(guestMarkup).not.toContain('Log in to save brief');
+    expect(guestMarkup).not.toContain('save-brief-bar');
+    expect(guestMarkup).toContain('Privacy note: only the masked version is saved');
     expect(guestMarkup).toContain('placeholders are shown instead');
+    expect(guestMarkup).toContain('Log in to create a client link');
+    expect(guestMarkup).toContain('Lite fallback');
+    expect(guestMarkup).toContain('Anyone with this link can answer. Link expires after 24 hours.');
 
-    const signedInMarkup = renderToStaticMarkup(
+    const signedInSavingMarkup = renderToStaticMarkup(
       createElement(ScreenTwo, {
         ...baseProps,
         authConfigured: true,
         isSignedIn: true,
+        autosaveState: 'saving',
       }),
     );
-    expect(signedInMarkup).toContain('Save brief');
-    expect(signedInMarkup).not.toContain('Log in to save brief');
+    expect(signedInSavingMarkup).toContain('Saving…');
+    expect(signedInSavingMarkup).not.toContain('>Save brief<');
+    expect(signedInSavingMarkup).not.toContain('Log in to save');
+
+    const signedInSavedMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        authConfigured: true,
+        isSignedIn: true,
+        autosaveState: 'saved',
+        savedLabel: 'just now',
+      }),
+    );
+    expect(signedInSavedMarkup).toContain('All changes saved · just now');
+    expect(signedInSavedMarkup).toContain('Privacy note: only the masked version is saved');
+    expect(signedInSavedMarkup).not.toContain('>Save brief<');
+
+    const signedInErrorMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        authConfigured: true,
+        isSignedIn: true,
+        autosaveState: 'error',
+        saveError: 'Network error',
+      }),
+    );
+    expect(signedInErrorMarkup).toContain('Couldn&#x27;t save · Retry');
+
+    const clientAnsweredMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...baseProps,
+        authConfigured: true,
+        isSignedIn: true,
+        clientLinkStateOverride: {
+          type: 'submitted',
+          linkId: 'link-1',
+          expiresAt: '2026-12-20T12:00:00.000Z',
+        },
+        defaultClientLinkOpen: true,
+      }),
+    );
+    expect(clientAnsweredMarkup).toContain('<span class="client-link-answered-badge">Answered</span>');
+    expect(clientAnsweredMarkup).toContain('Client answered');
+    expect(clientAnsweredMarkup).toContain('Merge answers');
 
     const unconfiguredMarkup = renderToStaticMarkup(
       createElement(ScreenTwo, {
@@ -360,7 +420,7 @@ describe('Two-screen UI rendering', () => {
       }),
     );
     expect(unconfiguredMarkup).not.toContain('Save brief');
-    expect(unconfiguredMarkup).not.toContain('Log in to save brief');
+    expect(unconfiguredMarkup).not.toContain('Log in to save');
 
     const headerGuest = renderToStaticMarkup(
       createElement(
@@ -546,11 +606,11 @@ describe('Two-screen UI rendering', () => {
       createElement(ScreenOne, {
         ...baseScreenOneProps,
         requestStatus: 'failed',
-        error: 'The AI service is busy, please try again in a minute',
+        error: 'The AI is busy right now, please try again',
       }),
     );
     expect(failedMarkup).toContain('>Failed<');
-    expect(failedMarkup).toContain('The AI service is busy, please try again in a minute');
+    expect(failedMarkup).toContain('The AI is busy right now, please try again');
     expect(failedMarkup).toContain('>Retry<');
     expect(failedMarkup).toContain('Continue manually');
   });
@@ -813,8 +873,10 @@ describe('Two-screen UI rendering', () => {
     expect(notConfirmedMarkup).toContain('type="date"');
     expect(notConfirmedMarkup).toContain('Client confirmed this');
     expect(notConfirmedMarkup).not.toContain('Use assumption:');
-    expect(notConfirmedMarkup).toContain('Disabled until 2 questions &amp; deadline confirmed');
-    // Both Client confirmed this buttons and TODO & floating CTA are disabled
+    expect(notConfirmedMarkup).not.toContain('Disabled until');
+    expect(notConfirmedMarkup).toContain('View details · 2 questions left');
+    expect(notConfirmedMarkup).toContain('Unlocks summary &amp; TODO once answered');
+    // Both Client confirmed this buttons render cleanly
     const disabledCount = notConfirmedMarkup.match(/Client confirmed this/g)?.length ?? 0;
     expect(disabledCount).toBe(2);
 
@@ -828,7 +890,60 @@ describe('Two-screen UI rendering', () => {
     expect(dateSelectedMarkup).toContain('value="2026-12-20"');
     expect(dateSelectedMarkup).toContain('When do you need this? (required)');
 
-    // DetailsPage layout: Analysis back button, Project description first, Analysis breakdown, Original message last, View TODO CTA
+    // Reopened questions banner on ScreenTwo when a client reply reopens questions
+    const reopenedMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        ...sharedProps,
+        draftAnswers: {},
+        reopenedFromReply: true,
+      }),
+    );
+    expect(reopenedMarkup).toContain('New questions came up from the client&#x27;s reply');
+    expect(reopenedMarkup).not.toContain('Disabled until');
+    expect(reopenedMarkup).not.toContain('>TODO<');
+
+    // DetailsPage layout: Details | TODO tabs, no Analysis link, no client link section,
+    // exact order (Detailed description -> Scope history -> Analysis breakdown -> Original message),
+    // Scope history defaults to latest active tab with badges, date/source, and tooltips
+    const detailsVersions = [
+      {
+        id: 'v1',
+        briefId: 'b1',
+        versionNumber: 1,
+        createdAt: '2026-12-01T10:00:00Z',
+        trigger: 'initial' as const,
+        items: [
+          {
+            id: 'i1',
+            category: 'deliverable' as const,
+            label: 'Confirmed' as const,
+            text: 'Cafe website',
+            quote: 'Need a cafe website',
+            origin: 'initial' as const,
+          },
+        ],
+        agreed: true,
+        agreedAt: '2026-12-01T10:05:00Z',
+      },
+      {
+        id: 'v2',
+        briefId: 'b1',
+        versionNumber: 2,
+        createdAt: '2026-12-02T14:30:00Z',
+        trigger: 'reply' as const,
+        items: [
+          {
+            id: 'i1',
+            category: 'deliverable' as const,
+            label: 'Confirmed' as const,
+            text: 'Cafe website with menu',
+            quote: 'Please include the menu',
+            origin: 'reply' as const,
+          },
+        ],
+        agreed: false,
+      },
+    ];
     const detailsMarkup = renderToStaticMarkup(
       createElement(DetailsPage, {
         rawText: 'Need a cafe website by December 20.',
@@ -847,17 +962,33 @@ describe('Two-screen UI rendering', () => {
         flags: [],
         extractResponse: { projectType: 'website', items: [] },
         scopeChanges: [],
-        onBackToAnalysis: () => {},
+        versions: detailsVersions,
+        onMarkAgreed: () => {},
         onViewTodo: () => {},
       }),
     );
-    expect(detailsMarkup).toContain('>Analysis<');
-    expect(detailsMarkup).toContain('Project description');
+    expect(detailsMarkup).not.toContain('>Analysis<');
+    expect(detailsMarkup).not.toContain('client-link-card');
+    expect(detailsMarkup).toContain('aria-label="Project views"');
+    expect(detailsMarkup).toContain('aria-current="page" class="view-tab is-active"');
+    expect(detailsMarkup).toContain('>Details<');
+    expect(detailsMarkup).toContain('>TODO<');
+    expect(detailsMarkup).toContain('Detailed description');
+    expect(detailsMarkup).toContain('Scope history');
     expect(detailsMarkup).toContain('Assumed');
     expect(detailsMarkup).toContain('Original message');
     expect(detailsMarkup).toContain('>View TODO<');
-    expect(detailsMarkup.indexOf('Project description')).toBeLessThan(detailsMarkup.indexOf('Analysis breakdown'));
+    expect(detailsMarkup.indexOf('Detailed description')).toBeLessThan(detailsMarkup.indexOf('Scope history'));
+    expect(detailsMarkup.indexOf('Scope history')).toBeLessThan(detailsMarkup.indexOf('Analysis breakdown'));
     expect(detailsMarkup.indexOf('Analysis breakdown')).toBeLessThan(detailsMarkup.indexOf('Original message'));
+    // Scope history active tab defaults to Version 2 (latest)
+    expect(detailsMarkup).toMatch(/aria-current="true"[^>]*class="version-tab is-active"[^>]*><span>Version 2<\/span>/);
+    expect(detailsMarkup).toContain('>Latest<');
+    expect(detailsMarkup).toContain('>Agreed<');
+    expect(detailsMarkup).toContain('Client reply');
+    expect(detailsMarkup).toContain('tooltip-trigger');
+    expect(detailsMarkup).toContain('Mark as agreed');
+    expect(detailsMarkup).toContain('Export change request');
 
     // Locked TodoPage while questions are pending
     const lockedTodoMarkup = renderToStaticMarkup(
@@ -882,7 +1013,7 @@ describe('Two-screen UI rendering', () => {
     expect(lockedTodoMarkup).toContain('>Analysis<');
     expect(lockedTodoMarkup).toContain('>Download<');
 
-    // Unlocked TodoPage with confirmed tasks, Assumed items separately, privacy warning, and controls
+    // Unlocked TodoPage shows Details | TODO tabs (no Analysis back link), tasks, Assumed items, privacy warning, and controls
     const unlockedTodoMarkup = renderToStaticMarkup(
       createElement(TodoPage, {
         title: 'Cafe website',
@@ -896,6 +1027,7 @@ describe('Two-screen UI rendering', () => {
         pendingCount: 0,
         deadlineConfirmed: true,
         onBackToAnalysis: () => {},
+        onViewDetails: () => {},
         onToggleTask: () => {},
         onEditTask: () => {},
         onAddTask: () => {},
@@ -903,6 +1035,10 @@ describe('Two-screen UI rendering', () => {
         onMoveTask: () => {},
       }),
     );
+    expect(unlockedTodoMarkup).toContain('aria-label="Project views"');
+    expect(unlockedTodoMarkup).not.toContain('>Analysis<');
+    expect(unlockedTodoMarkup).toContain('>Details<');
+    expect(unlockedTodoMarkup).toContain('>TODO<');
     expect(unlockedTodoMarkup).toContain('1 of 2 done');
     expect(unlockedTodoMarkup).toContain('2026-12-20');
     expect(unlockedTodoMarkup).toContain('Build website: Cafe website');
@@ -912,11 +1048,14 @@ describe('Two-screen UI rendering', () => {
     expect(unlockedTodoMarkup).toContain('This file contains real names and numbers from this browser.');
     expect(unlockedTodoMarkup).toContain('>Download<');
 
-    // Floating CTA remains green even when disabled
+    // Floating CTA remains green even when disabled; active Scope history tab always looks active
     const css = readFileSync('src/index.css', 'utf8');
     const disabledRuleMatch = css.match(/\.floating-cta:disabled\s*\{[^}]*\}/);
     expect(disabledRuleMatch?.[0]).toContain('background: var(--green);');
     expect(disabledRuleMatch?.[0]).not.toContain('var(--brown)');
+    const activeVersionTabMatch = css.match(/\.version-tab\.is-active\s*\{[^}]*\}/);
+    expect(activeVersionTabMatch?.[0]).toContain('background: var(--green);');
+    expect(activeVersionTabMatch?.[0]).toContain('font-weight: 700;');
   });
 
   it('renders Edit brief button, edited text with account note, new-info prompt, priority labels, and Undo on assumed items', () => {
@@ -1265,6 +1404,168 @@ describe('Two-screen UI rendering', () => {
       {},
     );
     expect(copiedQuestions).toContain('क्या फोटो गैलरी चाहिए?');
+  });
+
+  it('covers UX pass: sample buttons, privacy note, logo, confirm dialog, tooltips, readiness explanation, merged banner, and empty states', async () => {
+    const { DashboardListView } = await import('../dashboard/DashboardPage');
+    const { SiteHeader } = await import('./SiteHeader');
+    const { ToastRegion } = await import('./Toast');
+
+    // Landing screen shows both sample buttons and clear privacy note
+    const landingMarkup = renderToStaticMarkup(
+      createElement(ScreenOne, {
+        rawText: '',
+        maxLength: 5000,
+        maskAmounts: false,
+        requestMask: { maskedText: '', tokenMap: {}, suggestions: [] },
+        revealedTokens: new Set<string>(),
+        customValues: [],
+        selectedText: '',
+        loading: false,
+        progressStage: 'reading',
+        error: '',
+        rateLimited: false,
+        manualNotes: '',
+        onChangeRawText: () => {},
+        onSelectText: () => {},
+        onToggleMaskAmounts: () => {},
+        onHideSelectedText: () => {},
+        onToggleRevealToken: () => {},
+        onRemoveCustomValue: () => {},
+        onAnalyze: () => {},
+        onCancel: () => {},
+        onChangeManualNotes: () => {},
+        onContinueManually: () => {},
+      }),
+    );
+    expect(landingMarkup).toContain('Try a sample message');
+    expect(landingMarkup).toContain('Try a Hinglish sample');
+    expect(landingMarkup).not.toContain('Privacy check:');
+
+    // Header shows plain text BriefReady brand with no icon
+    const headerMarkup = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(
+          AuthProvider,
+          {
+            valueOverride: {
+              isConfigured: false,
+              loading: false,
+              user: null,
+            },
+          },
+          createElement(BriefProvider, null, createElement(SiteHeader)),
+        ),
+      ),
+    );
+    expect(headerMarkup).not.toContain('site-logo-mark');
+    expect(headerMarkup).toMatch(/<a[^>]*class="site-brand"[^>]*>BriefReady<\/a>/);
+
+    // ScreenTwo includes Start over confirm dialog, label tooltips, readiness explanation, and merged banner
+    const reviewMarkup = renderToStaticMarkup(
+      createElement(ScreenTwo, {
+        rawText: 'Need a website.',
+        isSampleMode: false,
+        manualFallback: false,
+        includeQuotesWhenCopying: false,
+        visibleAuditItems: [
+          { id: 'w1', field: 'website', title: 'Website', label: 'Confirmed', value: 'Website', source: 'request' },
+        ],
+        auditItems: [
+          { id: 'w1', field: 'website', title: 'Website', label: 'Confirmed', value: 'Website', source: 'request' },
+        ],
+        pendingQuestions: [],
+        itemChanges: {},
+        tokenMap: {},
+        draftAnswers: {},
+        otherDrafts: {},
+        readinessResult: { score: 80, settled: 4, total: 5, blockers: [] },
+        flags: [],
+        extractResponse: { projectType: 'website', items: [] },
+        scopeChanges: [],
+        briefCopied: false,
+        questionsCopied: false,
+        copyError: '',
+        replyButtonRef: { current: null },
+        mergedBannerMessage: 'Client answers were merged into Version 2 (2 answers applied).',
+        onStartOver: () => {},
+        onToggleIncludeQuotesWhenCopying: () => {},
+        onCopyBrief: () => {},
+        onCopyQuestions: () => {},
+        onSelectDraftAnswer: () => {},
+        onChangeOtherDraft: () => {},
+        onUseAssumption: () => {},
+        onOpenReply: () => {},
+        onViewDetails: () => {},
+      }),
+    );
+    expect(reviewMarkup).toContain('Confirm or assume each open question below');
+    expect(reviewMarkup).toContain('Client answers were merged into Version 2');
+    expect(reviewMarkup).toContain('Start over?');
+    expect(reviewMarkup).toContain('What Confirmed means');
+    expect(reviewMarkup).toContain('What Unclear means');
+    expect(reviewMarkup).toContain('What Not mentioned means');
+    expect(reviewMarkup).toContain('Calculated from the share of core checklist items');
+    expect(reviewMarkup).toContain('No open questions left');
+    expect(reviewMarkup).toContain('Open Project details');
+
+    // Empty Scope history state on DetailsPage
+    const emptyVersionsDetails = renderToStaticMarkup(
+      createElement(DetailsPage, {
+        rawText: 'Need a site.',
+        visibleAuditItems: [],
+        auditItems: [],
+        tokenMap: {},
+        readinessResult: { score: 0, settled: 0, total: 0, blockers: [] },
+        flags: [],
+        extractResponse: { projectType: 'website', items: [] },
+        scopeChanges: [],
+        versions: [],
+        mergedBannerMessage: 'Client answers were merged into Version 2.',
+        onViewTodo: () => {},
+      }),
+    );
+    expect(emptyVersionsDetails).toContain('No versions recorded yet');
+    expect(emptyVersionsDetails).toContain('Client answers were merged into Version 2.');
+    expect(emptyVersionsDetails).toContain('Calculated from the share of core checklist items');
+
+    // Dashboard empty state gives a next step
+    const emptyDashboard = renderToStaticMarkup(
+      createElement(DashboardListView, {
+        briefs: [],
+        loading: false,
+        error: '',
+        confirmDeleteId: null,
+        deletingId: null,
+        userId: 'u1',
+        onRetry: () => {},
+        onNewBrief: () => {},
+        onContinue: () => {},
+        onRequestDelete: () => {},
+        onCancelDelete: () => {},
+        onConfirmDelete: () => {},
+      }),
+    );
+    expect(emptyDashboard).toContain('No saved briefs yet');
+    expect(emptyDashboard).toContain('Create your first brief');
+
+    // ToastRegion renders accessible status banner
+    const toastMarkup = renderToStaticMarkup(
+      createElement(ToastRegion, {
+        toasts: [{ id: 1, message: 'Brief copied to clipboard', tone: 'success' }],
+        onDismiss: () => {},
+      }),
+    );
+    expect(toastMarkup).toContain('role="status"');
+    expect(toastMarkup).toContain('Brief copied to clipboard');
+
+    // Compact buttons and icon buttons meet 40px minimum height
+    const css = readFileSync('src/index.css', 'utf8');
+    expect(css.match(/\.btn-compact\s*\{[^}]*\}/)?.[0]).toContain('min-height: 40px;');
+    expect(css.match(/\.info-icon-btn\s*\{[^}]*\}/)?.[0]).toContain('min-height: 40px;');
+    expect(css.match(/\.autosave-status-retry\s*\{[^}]*\}/)?.[0]).toContain('min-height: 40px;');
   });
 });
 

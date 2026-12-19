@@ -37,6 +37,7 @@ import {
   XIcon,
 } from '../app/Icons';
 import { SiteHeader } from '../app/SiteHeader';
+import { useToast } from '../app/Toast';
 
 function formatDateLabel(iso: string): string {
   const parsed = new Date(iso);
@@ -250,7 +251,7 @@ export function DashboardListView({
         <div>
           <h1 className="page-title">Saved briefs</h1>
           <p className="page-subtitle">
-            Only masked briefs are stored in your account. Hidden values stay in this browser.
+            Open a brief to keep reviewing questions or download its TODO list. Only masked briefs are stored in your account.
           </p>
         </div>
       </div>
@@ -320,7 +321,14 @@ export function DashboardListView({
 
         {!loading && !error && briefs.length === 0 && (
           <div className="dashboard-empty">
-            <p className="quiet-text">No saved briefs yet.</p>
+            <p className="empty-state-title">No saved briefs yet</p>
+            <p className="quiet-text">
+              Paste a client message to analyze and save your first brief.
+            </p>
+            <button className="btn btn-secondary" onClick={onNewBrief} type="button">
+              <PlusIcon />
+              <span>Create your first brief</span>
+            </button>
           </div>
         )}
 
@@ -536,6 +544,7 @@ export function DashboardListView({
 export default function DashboardPage() {
   const { isConfigured, loading: authLoading, user } = useAuth();
   const { activeBriefId, resetWorkspace, loadSavedBrief } = useBrief();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [briefs, setBriefs] = useState<SavedBriefRecord[]>([]);
@@ -613,6 +622,7 @@ export default function DashboardPage() {
       if (activeBriefId === briefId) {
         resetWorkspace();
       }
+      showToast('Brief deleted', 'info');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete brief.');
     } finally {

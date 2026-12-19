@@ -6,6 +6,7 @@ import {
   triggerHtmlDownload,
 } from '../../lib/brief/exportTodoHtml';
 import { isMostlyDevanagari } from '../../lib/logic/languageDetect';
+import { DetailsTodoTabs } from './DetailsTodoTabs';
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -18,6 +19,7 @@ import {
   UndoIcon,
   XIcon,
 } from './Icons';
+import { Tooltip } from './Tooltip';
 
 interface TodoPageProps {
   title: string;
@@ -28,6 +30,7 @@ interface TodoPageProps {
   pendingCount: number;
   deadlineConfirmed: boolean;
   onBackToAnalysis: () => void;
+  onViewDetails?: () => void;
   onToggleTask: (taskId: string) => void;
   onEditTask: (taskId: string, nextText: string) => void;
   onAddTask: (text: string) => void;
@@ -45,6 +48,7 @@ export function TodoPage({
   pendingCount,
   deadlineConfirmed,
   onBackToAnalysis,
+  onViewDetails,
   onToggleTask,
   onEditTask,
   onAddTask,
@@ -135,14 +139,25 @@ export function TodoPage({
   return (
     <div className="todo-page">
       <div className="screen-top-nav-row">
-        <button className="btn-subtle" onClick={onBackToAnalysis} type="button">
-          <ArrowLeftIcon />
-          <span>Analysis</span>
-        </button>
+        {isDisabled ? (
+          <button className="btn-subtle" onClick={onBackToAnalysis} type="button">
+            <ArrowLeftIcon />
+            <span>Analysis</span>
+          </button>
+        ) : (
+          <DetailsTodoTabs active="todo" onSelectDetails={onViewDetails} />
+        )}
       </div>
 
       <div className="screen-header-row">
-        <h1 className="page-title">Project TODO</h1>
+        <div>
+          <h1 className="page-title">Project TODO</h1>
+          <p className="page-subtitle">
+            {isDisabled
+              ? 'Finish settling the remaining questions to unlock your checklist.'
+              : 'Check off confirmed tasks as you work, then download an offline copy.'}
+          </p>
+        </div>
         {!isDisabled && (
           <span className="quiet-text tabular-nums">
             {completedCount} of {tasks.length} done
@@ -239,7 +254,7 @@ export function TodoPage({
                           />
                           <div className="todo-row-actions">
                             <button
-                              className="btn btn-primary"
+                              className="btn btn-secondary btn-confirm-ready"
                               disabled={!editingText.trim()}
                               onClick={() => saveEdit(task.id)}
                               type="button"
@@ -335,7 +350,9 @@ export function TodoPage({
                 {assumedItems.map((item) => (
                   <li className="assumed-item-row" key={item.id}>
                     <div className="assumed-item-text">
-                      <span className="assumed-tag">Assumed</span>{' '}
+                      <Tooltip content="A working assumption used until the client confirms it.">
+                        <span className="assumed-tag" tabIndex={0}>Assumed</span>
+                      </Tooltip>{' '}
                       <span>{item.title}: {item.value}</span>
                     </div>
                     {onUndoAssumption && (

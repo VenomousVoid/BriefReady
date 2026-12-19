@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MAX_OTHER_TEXT_LENGTH, type ShareQuestion } from '../../types/contracts';
 import {
   isNotSureOption,
   isOtherOption,
   normalizeShareOptions,
 } from '../../lib/brief/shareQuestions';
+import { RefreshIcon } from '../app/Icons';
+import { SiteHeader } from '../app/SiteHeader';
 
 type PageState =
   | { type: 'loading' }
   | { type: 'invalid' }
   | { type: 'expired' }
+  | { type: 'error'; message: string }
   | { type: 'alreadyAnswered' }
   | { type: 'form'; questions: ShareQuestion[]; expiresAt: string }
-  | { type: 'submitting'; questions: ShareQuestion[] }
+  | { type: 'submitting'; questions: ShareQuestion[]; expiresAt: string }
   | { type: 'thankYou' };
 
 interface Answer {
@@ -42,7 +45,9 @@ export default function AnswerPage() {
   const [token, setToken] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Map<string, Answer>>(new Map());
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
+  const [submitError, setSubmitError] = useState('');
   const otherInputRefs = useRef<Map<string, HTMLInputElement | null>>(new Map());
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     document.title = 'Answer questions · BriefReady';
@@ -57,6 +62,59 @@ export default function AnswerPage() {
     };
   }, []);
 
+  const fetchQuestions = useCallback(async (extractedToken: string) => {
+    setState({ type: 'loading' });
+    try {
+      const response = await fetch('/api/client-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get', token: extractedToken }),
+      });
+
+      if (response.status === 404) {
+        setState({ type: 'invalid' });
+        return;
+      }
+
+      if (response.status === 410) {
+        setState({ type: 'expired' });
+        return;
+      }
+
+      if (!response.ok) {
+        setState({
+          type: 'error',
+          message:
+            response.status === 502 || response.status === 503
+              ? 'The service is busy right now, please try again.'
+              : 'Could not load the questions right now. Please try again.',
+        });
+        return;
+      }
+
+      const data = (await response.json()) as {
+        questions: ShareQuestion[];
+        expiresAt: string;
+        alreadySubmitted: boolean;
+      };
+
+      if (data.alreadySubmitted) {
+        setState({ type: 'alreadyAnswered' });
+      } else {
+        setState({
+          type: 'form',
+          questions: normalizeQuestions(data.questions),
+          expiresAt: data.expiresAt,
+        });
+      }
+    } catch {
+      setState({
+        type: 'error',
+        message: 'Network error while loading questions. Check your connection and try again.',
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const hash = window.location.hash;
     if (!hash || hash.length < 2) {
@@ -69,51 +127,8 @@ export default function AnswerPage() {
 
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
 
-    async function fetchQuestions() {
-      try {
-        const response = await fetch('/api/client-answer', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'get', token: extractedToken }),
-        });
-
-        if (response.status === 404) {
-          setState({ type: 'invalid' });
-          return;
-        }
-
-        if (response.status === 410) {
-          setState({ type: 'expired' });
-          return;
-        }
-
-        if (!response.ok) {
-          setState({ type: 'invalid' });
-          return;
-        }
-
-        const data = await response.json() as {
-          questions: ShareQuestion[];
-          expiresAt: string;
-          alreadySubmitted: boolean;
-        };
-
-        if (data.alreadySubmitted) {
-          setState({ type: 'alreadyAnswered' });
-        } else {
-          setState({
-            type: 'form',
-            questions: normalizeQuestions(data.questions),
-            expiresAt: data.expiresAt,
-          });
-        }
-      } catch {
-        setState({ type: 'invalid' });
-      }
-    }
-
-    void fetchQuestions();
-  }, []);
+    void fetchQuestions(extractedToken);
+  }, [fetchQuestions]);
 
   function clearError(questionId: string) {
     setErrors((prev) => {
@@ -125,6 +140,7 @@ export default function AnswerPage() {
   }
 
   function handleOptionSelect(questionId: string, optionId: string, isOther: boolean) {
+    setSubmitError('');
     setAnswers((prev) => {
       const next = new Map(prev);
       const existing = prev.get(questionId);
@@ -150,6 +166,7 @@ export default function AnswerPage() {
   }
 
   function handleOtherTextChange(questionId: string, optionId: string, rawValue: string) {
+    setSubmitError('');
     const nextText = clampCodePoints(rawValue, MAX_OTHER_TEXT_LENGTH);
     setAnswers((prev) => {
       const next = new Map(prev);
@@ -168,7 +185,7 @@ export default function AnswerPage() {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
 
-    if (state.type !== 'form' || !token) return;
+    if (state.type !== 'form' || !token || submittingRef.current) return;
 
     const nextErrors = new Map<string, string>();
     const submissionAnswers: Array<
@@ -217,7 +234,10 @@ export default function AnswerPage() {
     }
 
     setErrors(new Map());
-    setState({ type: 'submitting', questions: state.questions });
+    setSubmitError('');
+    submittingRef.current = true;
+    const { questions, expiresAt } = state;
+    setState({ type: 'submitting', questions, expiresAt });
 
     try {
       const response = await fetch('/api/client-answer', {
@@ -235,20 +255,34 @@ export default function AnswerPage() {
         return;
       }
 
+      if (response.status === 410) {
+        setState({ type: 'expired' });
+        return;
+      }
+
       if (!response.ok) {
-        setState({ type: 'invalid' });
+        setState({ type: 'form', questions, expiresAt });
+        setSubmitError(
+          response.status === 502 || response.status === 503
+            ? 'The service is busy right now. Your answers are still here — please try again.'
+            : 'Could not save your answers right now. Your selections are still here — please try again.',
+        );
         return;
       }
 
       setState({ type: 'thankYou' });
     } catch {
-      setState({ type: 'invalid' });
+      setState({ type: 'form', questions, expiresAt });
+      setSubmitError('Network error while submitting. Your selections are still here — please try again.');
+    } finally {
+      submittingRef.current = false;
     }
   }
 
   if (state.type === 'loading') {
     return (
       <div className="app-shell">
+        <SiteHeader />
         <main className="main-content">
           <div className="loading-box" role="status" aria-live="polite">
             <span className="spinner" aria-hidden="true" />
@@ -259,12 +293,50 @@ export default function AnswerPage() {
     );
   }
 
+  if (state.type === 'error') {
+    return (
+      <div className="app-shell">
+        <SiteHeader />
+        <main className="main-content">
+          <div className="screen-header-row">
+            <div>
+              <h1 className="page-title">Couldn&apos;t load questions</h1>
+              <p className="page-subtitle">Please try again in a moment.</p>
+            </div>
+          </div>
+          <section className="panel">
+            <div className="error-box" role="alert">
+              <p className="error-title">Something went wrong</p>
+              <p>{state.message}</p>
+              {token && (
+                <div className="error-actions">
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => void fetchQuestions(token)}
+                    type="button"
+                  >
+                    <RefreshIcon />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   if (state.type === 'invalid') {
     return (
       <div className="app-shell">
+        <SiteHeader />
         <main className="main-content">
           <div className="screen-header-row">
-            <h1 className="page-title">Link not found</h1>
+            <div>
+              <h1 className="page-title">Link not found</h1>
+              <p className="page-subtitle">Check that you opened the full link from the message.</p>
+            </div>
           </div>
           <section className="panel">
             <p>This link is unknown or no longer valid.</p>
@@ -280,9 +352,13 @@ export default function AnswerPage() {
   if (state.type === 'expired') {
     return (
       <div className="app-shell">
+        <SiteHeader />
         <main className="main-content">
           <div className="screen-header-row">
-            <h1 className="page-title">Link expired</h1>
+            <div>
+              <h1 className="page-title">Link expired</h1>
+              <p className="page-subtitle">Client links expire after 24 hours for privacy.</p>
+            </div>
           </div>
           <section className="panel">
             <p>This link has expired or been revoked.</p>
@@ -298,9 +374,13 @@ export default function AnswerPage() {
   if (state.type === 'alreadyAnswered') {
     return (
       <div className="app-shell">
+        <SiteHeader />
         <main className="main-content">
           <div className="screen-header-row">
-            <h1 className="page-title">Already answered</h1>
+            <div>
+              <h1 className="page-title">Already answered</h1>
+              <p className="page-subtitle">No further action is needed from you.</p>
+            </div>
           </div>
           <section className="panel">
             <p>Your answers have already been recorded for this link.</p>
@@ -316,9 +396,13 @@ export default function AnswerPage() {
   if (state.type === 'thankYou') {
     return (
       <div className="app-shell">
+        <SiteHeader />
         <main className="main-content">
           <div className="screen-header-row">
-            <h1 className="page-title">Thank you</h1>
+            <div>
+              <h1 className="page-title">Thank you</h1>
+              <p className="page-subtitle">You can safely close this tab now.</p>
+            </div>
           </div>
           <section className="panel">
             <p>Your answers have been recorded.</p>
@@ -337,16 +421,26 @@ export default function AnswerPage() {
 
     return (
       <div className="app-shell">
+        <SiteHeader />
         <main className="main-content">
           <div className="screen-header-row">
-            <h1 className="page-title">Answer questions</h1>
-            <p className="page-subtitle">
-              Your responses will help finalize the project details.
-            </p>
+            <div>
+              <h1 className="page-title">Answer questions</h1>
+              <p className="page-subtitle">
+                Pick the option that fits best for each question below, then click Submit answers.
+              </p>
+            </div>
           </div>
 
           <form noValidate onSubmit={handleSubmit}>
             <section className="panel">
+              {submitError && (
+                <div className="error-box answer-submit-error" role="alert">
+                  <p className="error-title">Couldn&apos;t submit your answers</p>
+                  <p>{submitError}</p>
+                </div>
+              )}
+
               <div className="answer-questions-list">
                 {questions.map((question, index) => {
                   const currentAnswer = answers.get(question.id);
@@ -430,7 +524,7 @@ export default function AnswerPage() {
                                       ) : (
                                         <span />
                                       )}
-                                      <span className="answer-char-count" aria-live="polite">
+                                      <span className="answer-char-count tabular-nums" aria-live="polite">
                                         {charCount} / {MAX_OTHER_TEXT_LENGTH}
                                       </span>
                                     </div>
@@ -480,7 +574,8 @@ export default function AnswerPage() {
                   disabled={isSubmitting}
                   type="submit"
                 >
-                  {isSubmitting ? 'Submitting…' : 'Submit answers'}
+                  {isSubmitting && <span aria-hidden="true" className="spinner" />}
+                  <span>{isSubmitting ? 'Submitting your answers…' : submitError ? 'Try again' : 'Submit answers'}</span>
                 </button>
               </div>
             </section>

@@ -21,21 +21,30 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
-  CheckSquareIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
   ChevronUpIcon,
   CircleIcon,
   CopyIcon,
   EditIcon,
+  InfoIcon,
+  LinkIcon,
+  LockIcon,
   LogInIcon,
   RefreshIcon,
   ReplyIcon,
-  SaveIcon,
   UndoIcon,
   XIcon,
 } from './Icons';
-import { ClientLinkSection } from './ClientLinkSection';
+import {
+  ClientLinkModal,
+  useClientLink,
+  type ClientLinkState,
+} from './ClientLinkSection';
+import { ConfirmDialog } from './ConfirmDialog';
+import { Tooltip } from './Tooltip';
+
+export type AutosaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ScreenTwoProps {
   rawText: string;
@@ -65,10 +74,16 @@ interface ScreenTwoProps {
   isSignedIn?: boolean;
   authBusy?: boolean;
   savingBrief?: boolean;
+  autosaveState?: AutosaveState;
+  savedLabel?: string;
   saveStatus?: string;
   saveError?: string;
   missingTokenMap?: boolean;
+  reopenedFromReply?: boolean;
+  mergedBannerMessage?: string;
   defaultDetailsOpen?: boolean;
+  defaultClientLinkOpen?: boolean;
+  clientLinkStateOverride?: ClientLinkState;
   deadlineConfirmed?: boolean;
   briefId?: string | null;
   onStartOver: () => void;
@@ -89,6 +104,7 @@ interface ScreenTwoProps {
   onViewTodo?: () => void;
   onSignInToSave?: () => void;
   onSaveBrief?: () => void;
+  onRetrySave?: () => void;
   onMergeClientAnswers?: (linkId: string, answers: ClientAnswer[], storedQuestions: ShareQuestion[]) => Promise<void>;
 }
 
@@ -98,6 +114,16 @@ const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
   changed: 'Updated',
   deferred: 'Deferred',
   covered: 'Unchanged',
+};
+
+const PRIVACY_TOOLTIP_TEXT =
+  'Only the masked version is saved. Anything you left unhidden is saved as written.';
+
+const AUDIT_GROUP_TOOLTIPS: Record<string, string> = {
+  Confirmed: 'Clearly stated in the client message or confirmed by you.',
+  Unclear: 'Mentioned vaguely — clarify this before promising scope or dates.',
+  'Not mentioned': 'Not found in the message yet. Ask the client or use an assumption.',
+  Assumed: 'A working assumption used to keep moving until the client confirms it.',
 };
 
 function isSameDisplayText(a?: string, b?: string): boolean {
@@ -191,11 +217,16 @@ export function ScreenTwo({
   isSignedIn = false,
   authBusy = false,
   savingBrief = false,
+  autosaveState,
+  savedLabel = 'just now',
   saveStatus = '',
   saveError = '',
   missingTokenMap = false,
+  reopenedFromReply = false,
+  mergedBannerMessage = '',
   defaultDetailsOpen = false,
-  deadlineConfirmed = true,
+  defaultClientLinkOpen = false,
+  clientLinkStateOverride,
   briefId = null,
   onStartOver,
   onToggleIncludeQuotesWhenCopying,
@@ -212,9 +243,9 @@ export function ScreenTwo({
   onUndoAssumption,
   onOpenReply,
   onViewDetails,
-  onViewTodo,
   onSignInToSave,
   onSaveBrief,
+  onRetrySave,
   onMergeClientAnswers,
 }: ScreenTwoProps) {
   const confirmed = visibleAuditItems.filter((item) => item.label === 'Confirmed' && !item.deferred);
@@ -228,11 +259,27 @@ export function ScreenTwo({
     generatedBrief ?? buildBrief(visibleAuditItems, { includeQuotes: includeQuotesWhenCopying });
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set());
   const [detailsOpen, setDetailsOpen] = useState(defaultDetailsOpen);
+  const [clientLinkOpen, setClientLinkOpen] = useState(defaultClientLinkOpen);
+  const [startOverConfirmOpen, setStartOverConfirmOpen] = useState(false);
   const [isEditingBrief, setIsEditingBrief] = useState(false);
   const [briefDraft, setBriefDraft] = useState('');
   const [draftBaseGenerated, setDraftBaseGenerated] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
+  const clientLinkButtonRef = useRef<HTMLButtonElement>(null);
+  const startOverButtonRef = useRef<HTMLButtonElement>(null);
   const shouldScrollDetailsRef = useRef(false);
+
+  const clientLink = useClientLink({
+    briefId,
+    questions: allQuestions.length > 0 ? allQuestions : pendingQuestions,
+    auditItems,
+    onMergeAnswers: onMergeClientAnswers,
+  });
+
+  const effectiveLink = clientLinkStateOverride
+    ? { ...clientLink, state: clientLinkStateOverride }
+    : clientLink;
+  const hasClientAnswered = effectiveLink.state.type === 'submitted';
 
   useEffect(() => {
     setIsEditingBrief(false);
@@ -345,78 +392,128 @@ export function ScreenTwo({
   const viewDetailsLabel = remainingCount > 0
     ? `View details · ${remainingCount} ${remainingCount === 1 ? 'question' : 'questions'} left`
     : 'View details';
-  const todoDisabledReason = !deadlineConfirmed
-    ? `Disabled until ${remainingCount} ${remainingCount === 1 ? 'question' : 'questions'} & deadline confirmed`
-    : `Disabled until ${remainingCount} ${remainingCount === 1 ? 'question is' : 'questions are'} confirmed`;
+  const viewDetailsTooltip = remainingCount > 0
+    ? `Confirm or assume the remaining ${remainingCount} ${remainingCount === 1 ? 'question' : 'questions'} to unlock the project summary, scope history, and TODO list`
+    : 'Open the full project summary, scope history, and TODO list';
+  const viewDetailsCaption = remainingCount > 0
+    ? 'Unlocks summary & TODO once answered'
+    : 'Open scope summary & TODO list';
+
+  const resolvedAutosaveState: AutosaveState =
+    autosaveState ??
+    (savingBrief ? 'saving' : saveError ? 'error' : saveStatus ? 'saved' : 'idle');
+
+  const handleRetry = onRetrySave ?? onSaveBrief;
+  const expandTooltip = allExpanded
+    ? 'Hide item details and collapse every row'
+    : 'Show category, value, and quotes for every item';
 
   return (
     <div className="screen-two">
-      <div className="screen-top-nav-row screen-top-nav-split">
-        <button className="btn-subtle" onClick={onStartOver} type="button">
+      <div className="screen-top-nav-row">
+        <button
+          className="btn-subtle"
+          onClick={() => setStartOverConfirmOpen(true)}
+          ref={startOverButtonRef}
+          type="button"
+        >
           <ArrowLeftIcon />
           <span>Start over</span>
         </button>
+      </div>
 
-        {onViewTodo && (
-          <div className="todo-nav-status">
-            <button
-              className="btn btn-secondary btn-compact"
-              disabled={remainingCount > 0}
-              onClick={onViewTodo}
-              type="button"
-            >
-              <CheckSquareIcon />
-              <span>TODO</span>
-            </button>
-            {remainingCount > 0 && (
-              <span className="quiet-text todo-disabled-reason">{todoDisabledReason}</span>
+      <div className="screen-header-row brief-review-header">
+        <div className="screen-header-left">
+          <div>
+            <h1 className="page-title">Brief review</h1>
+            <p className="page-subtitle">
+              Confirm or assume each open question below to unlock Project details and TODO.
+            </p>
+          </div>
+          {isSampleMode && <span className="quiet-text">Sample data (not a real client)</span>}
+          {manualFallback && <span className="quiet-text">Manual checklist</span>}
+        </div>
+
+        {authConfigured && (
+          <div className="screen-header-save">
+            {isSignedIn ? (
+              <div className="autosave-status-wrap">
+                {resolvedAutosaveState === 'saving' && (
+                  <span className="autosave-status" role="status" aria-live="polite">
+                    Saving…
+                  </span>
+                )}
+                {resolvedAutosaveState === 'saved' && (
+                  <span className="autosave-status is-saved" role="status" aria-live="polite">
+                    {saveStatus && saveStatus.startsWith('Merged ')
+                      ? saveStatus
+                      : `All changes saved · ${savedLabel}`}
+                  </span>
+                )}
+                {resolvedAutosaveState === 'error' && (
+                  <Tooltip content={saveError || 'Save failed. Click to try again.'} placement="bottom">
+                    <button
+                      className="autosave-status-retry"
+                      onClick={handleRetry}
+                      role="alert"
+                      type="button"
+                    >
+                      Couldn&apos;t save · Retry
+                    </button>
+                  </Tooltip>
+                )}
+                <Tooltip content={PRIVACY_TOOLTIP_TEXT} placement="bottom">
+                  <button
+                    aria-label="Privacy note: only the masked version is saved"
+                    className="info-icon-btn"
+                    type="button"
+                  >
+                    <InfoIcon />
+                  </button>
+                </Tooltip>
+              </div>
+            ) : (
+              <div className="autosave-status-wrap">
+                <Tooltip content={PRIVACY_TOOLTIP_TEXT} placement="bottom">
+                  <button
+                    aria-label="Privacy note: only the masked version is saved"
+                    className="info-icon-btn"
+                    type="button"
+                  >
+                    <InfoIcon />
+                  </button>
+                </Tooltip>
+                <button
+                  className="btn btn-secondary"
+                  disabled={authBusy}
+                  onClick={onSignInToSave}
+                  type="button"
+                >
+                  <LogInIcon />
+                  <span>{authBusy ? 'Logging in…' : 'Log in to save'}</span>
+                </button>
+              </div>
             )}
           </div>
         )}
       </div>
 
-      <div className="screen-header-row">
-        <h1 className="page-title">Brief review</h1>
-        {isSampleMode && <span className="quiet-text">Sample data (not a real client)</span>}
-        {manualFallback && <span className="quiet-text">Manual checklist</span>}
-      </div>
+      {mergedBannerMessage && (
+        <div className="merged-version-banner" role="status">
+          <CheckIcon />
+          <span>{mergedBannerMessage}</span>
+        </div>
+      )}
+
+      {reopenedFromReply && (
+        <div className="reopened-reply-notice" role="status">
+          New questions came up from the client&apos;s reply
+        </div>
+      )}
 
       {missingTokenMap && (
         <div className="missing-map-notice" role="status">
           Hidden values for this brief aren&apos;t in this browser, so placeholders are shown instead. Any new reply will get new token numbers.
-        </div>
-      )}
-
-      {authConfigured && (
-        <div className="save-brief-bar">
-          <div className="save-brief-controls">
-            {isSignedIn ? (
-              <button
-                className="btn btn-primary"
-                disabled={savingBrief}
-                onClick={onSaveBrief}
-                type="button"
-              >
-                <SaveIcon />
-                <span>{savingBrief ? 'Saving…' : 'Save brief'}</span>
-              </button>
-            ) : (
-              <button
-                className="btn btn-primary"
-                disabled={authBusy}
-                onClick={onSignInToSave}
-                type="button"
-              >
-                <LogInIcon />
-                <span>{authBusy ? 'Logging in…' : 'Log in to save brief'}</span>
-              </button>
-            )}
-            <p className="quiet-text save-privacy-note">
-              Only the masked version is saved. Anything you left unhidden is saved as written.
-            </p>
-          </div>
-          {saveStatus && <p className="status-text" role="status">{saveStatus}</p>}
-          {saveError && <p className="error-text" role="alert">{saveError}</p>}
         </div>
       )}
 
@@ -429,34 +526,40 @@ export function ScreenTwo({
             </div>
             <div className="panel-actions">
               {!isEditingBrief && editedBrief === null && (
+                <Tooltip content={expandTooltip}>
+                  <button
+                    className="btn btn-secondary"
+                    disabled={briefItems.length === 0}
+                    onClick={toggleAllRows}
+                    type="button"
+                  >
+                    <ChevronsUpDownIcon />
+                    <span>{allExpanded ? 'Collapse all' : 'Expand all'}</span>
+                  </button>
+                </Tooltip>
+              )}
+              <Tooltip content="Edit the generated brief text manually">
                 <button
                   className="btn btn-secondary"
-                  disabled={briefItems.length === 0}
-                  onClick={toggleAllRows}
+                  disabled={isEditingBrief}
+                  onClick={handleStartEditBrief}
                   type="button"
                 >
-                  <ChevronsUpDownIcon />
-                  <span>{allExpanded ? 'Collapse all' : 'Expand all'}</span>
+                  <EditIcon />
+                  <span>Edit brief</span>
                 </button>
-              )}
-              <button
-                className="btn btn-secondary"
-                disabled={isEditingBrief}
-                onClick={handleStartEditBrief}
-                type="button"
-              >
-                <EditIcon />
-                <span>Edit brief</span>
-              </button>
-              <button
-                className={`btn btn-secondary${briefCopied ? ' is-copied' : ''}`}
-                disabled={isEditingBrief}
-                onClick={onCopyBrief}
-                type="button"
-              >
-                {briefCopied ? <CheckIcon /> : <CopyIcon />}
-                <span>{briefCopied ? 'Copied' : 'Copy brief'}</span>
-              </button>
+              </Tooltip>
+              <Tooltip content="Copy the project brief text to your clipboard">
+                <button
+                  className={`btn btn-secondary${briefCopied ? ' is-copied' : ''}`}
+                  disabled={isEditingBrief}
+                  onClick={onCopyBrief}
+                  type="button"
+                >
+                  {briefCopied ? <CheckIcon /> : <CopyIcon />}
+                  <span>{briefCopied ? 'Copied' : 'Copy brief'}</span>
+                </button>
+              </Tooltip>
             </div>
           </div>
           {copyError && <p className="error-text" role="alert">{copyError}</p>}
@@ -466,7 +569,7 @@ export function ScreenTwo({
               <p className="brief-new-info-text">The brief has new information</p>
               <div className="brief-new-info-actions">
                 <button
-                  className="btn btn-primary btn-compact"
+                  className="btn btn-secondary btn-confirm-ready btn-compact"
                   onClick={handleReplaceWithUpdated}
                   type="button"
                 >
@@ -499,7 +602,7 @@ export function ScreenTwo({
               />
               <div className="brief-edit-actions">
                 <button
-                  className="btn btn-primary"
+                  className="btn btn-secondary btn-confirm-ready"
                   disabled={!briefDraft.trim()}
                   onClick={handleSaveBriefEdits}
                   type="button"
@@ -612,25 +715,45 @@ export function ScreenTwo({
                 Selecting an option saves a draft. Confirm answers received by phone or add a client reply.
               </p>
             </div>
-            <button
-              className={`btn btn-secondary${questionsCopied ? ' is-copied' : ''}`}
-              disabled={pendingQuestions.length === 0}
-              onClick={onCopyQuestions}
-              type="button"
-            >
-              {questionsCopied ? <CheckIcon /> : <CopyIcon />}
-              <span>{questionsCopied ? 'Copied' : 'Copy questions'}</span>
-            </button>
+            <div className="panel-actions">
+              <Tooltip content="Create a link your client can open to answer these questions">
+                <button
+                  className="btn btn-secondary client-link-toolbar-btn"
+                  onClick={() => setClientLinkOpen(true)}
+                  ref={clientLinkButtonRef}
+                  type="button"
+                >
+                  <LinkIcon />
+                  <span>Client link</span>
+                  {hasClientAnswered && (
+                    <span className="client-link-answered-badge">Answered</span>
+                  )}
+                </button>
+              </Tooltip>
+              <Tooltip content="Paste your client's reply and we'll update the brief">
+                <button
+                  className="btn btn-secondary"
+                  onClick={onOpenReply}
+                  ref={replyButtonRef}
+                  type="button"
+                >
+                  <ReplyIcon />
+                  <span>Add client reply</span>
+                </button>
+              </Tooltip>
+              <Tooltip content="Copy these questions to send on WhatsApp or email">
+                <button
+                  className={`btn btn-secondary${questionsCopied ? ' is-copied' : ''}`}
+                  disabled={pendingQuestions.length === 0}
+                  onClick={onCopyQuestions}
+                  type="button"
+                >
+                  {questionsCopied ? <CheckIcon /> : <CopyIcon />}
+                  <span>{questionsCopied ? 'Copied' : 'Copy questions'}</span>
+                </button>
+              </Tooltip>
+            </div>
           </div>
-
-          {onMergeClientAnswers && (
-            <ClientLinkSection
-              briefId={briefId}
-              questions={allQuestions}
-              auditItems={auditItems}
-              onMergeAnswers={onMergeClientAnswers}
-            />
-          )}
 
           {pendingQuestions.length > 0 ? (
             <ol className="questions-list">
@@ -762,7 +885,7 @@ export function ScreenTwo({
                     <div className="question-actions-row">
                       {onConfirmQuestion && (
                         <button
-                          className="btn btn-primary"
+                          className={`btn btn-secondary${canConfirm ? ' btn-confirm-ready' : ''}`}
                           disabled={!canConfirm}
                           onClick={() => onConfirmQuestion(question, confirmCandidate)}
                           type="button"
@@ -787,7 +910,22 @@ export function ScreenTwo({
               })}
             </ol>
           ) : (
-            <p className="quiet-text">All checklist items are confirmed or assumed.</p>
+            <div className="empty-state-box">
+              <p className="empty-state-title">No open questions left</p>
+              <p className="quiet-text">
+                All checklist items are confirmed or assumed. Open Project details to review your scope and TODO list.
+              </p>
+              {onViewDetails && (
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleViewDetailsClick}
+                  type="button"
+                >
+                  <span>Open Project details</span>
+                  <ArrowRightIcon />
+                </button>
+              )}
+            </div>
           )}
         </section>
       </div>
@@ -807,6 +945,9 @@ export function ScreenTwo({
             <h3 id="readiness-detail-heading" className="subsection-title">Readiness</h3>
             <p className="detail-text tabular-nums">
               {readinessResult.score}% ready ({readinessResult.settled} of {readinessResult.total} items settled)
+            </p>
+            <p className="quiet-text readiness-explanation">
+              Calculated from the share of core checklist items that are confirmed or assumed rather than unclear or missing.
             </p>
             {readinessResult.blockers.length > 0 ? (
               <ul className="detail-list">
@@ -890,29 +1031,53 @@ export function ScreenTwo({
         </div>
       </details>
 
-      <div className="center-action">
-        <button
-          className="btn btn-secondary"
-          onClick={onOpenReply}
-          ref={replyButtonRef}
-          type="button"
-        >
-          <ReplyIcon />
-          <span>Add client reply</span>
-        </button>
+      <div className="floating-cta-wrap">
+        <span className="floating-cta-caption" aria-hidden="true">
+          {viewDetailsCaption}
+        </span>
+        <Tooltip content={viewDetailsTooltip} placement="top">
+          <button
+            className="btn btn-primary floating-cta"
+            disabled={remainingCount > 0}
+            onClick={handleViewDetailsClick}
+            type="button"
+          >
+            {remainingCount > 0 && <LockIcon />}
+            <span>{viewDetailsLabel}</span>
+            {remainingCount === 0 && <ArrowRightIcon />}
+          </button>
+        </Tooltip>
       </div>
 
-      <div className="floating-cta-wrap">
-        <button
-          className="btn btn-primary floating-cta"
-          disabled={remainingCount > 0}
-          onClick={handleViewDetailsClick}
-          type="button"
-        >
-          <span>{viewDetailsLabel}</span>
-          <ArrowRightIcon />
-        </button>
-      </div>
+      <ClientLinkModal
+        authBusy={authBusy}
+        isSignedIn={isSignedIn}
+        link={effectiveLink}
+        onClose={() => setClientLinkOpen(false)}
+        onCopyQuestions={onCopyQuestions}
+        onOpenReply={() => {
+          setClientLinkOpen(false);
+          onOpenReply();
+        }}
+        onSignIn={onSignInToSave}
+        open={clientLinkOpen}
+        questionsCopied={questionsCopied}
+        returnFocusTo={clientLinkButtonRef}
+      />
+
+      <ConfirmDialog
+        confirmLabel="Start over"
+        description="This clears the current review and any unsaved draft answers. Your saved briefs stay in your Dashboard."
+        destructive
+        onCancel={() => setStartOverConfirmOpen(false)}
+        onConfirm={() => {
+          setStartOverConfirmOpen(false);
+          onStartOver();
+        }}
+        open={startOverConfirmOpen}
+        returnFocusTo={startOverButtonRef}
+        title="Start over?"
+      />
     </div>
   );
 }
@@ -938,11 +1103,26 @@ function AuditGroup({
   showUndo?: boolean;
   emptyText: string;
 }) {
+  const groupHelp = AUDIT_GROUP_TOOLTIPS[heading];
+
   return (
     <div className="audit-group">
-      <h3 className={`subsection-title${boldHeading ? ' is-bold-heading' : ' is-regular-heading'}`}>
-        {heading} ({items.length})
-      </h3>
+      <div className="audit-group-heading-row">
+        <h3 className={`subsection-title${boldHeading ? ' is-bold-heading' : ' is-regular-heading'}`}>
+          {heading} ({items.length})
+        </h3>
+        {groupHelp && (
+          <Tooltip content={groupHelp}>
+            <button
+              aria-label={`What ${heading} means`}
+              className="info-icon-btn"
+              type="button"
+            >
+              <InfoIcon />
+            </button>
+          </Tooltip>
+        )}
+      </div>
       {items.length > 0 ? (
         <ul className="audit-list">
           {items.map((item) => {
