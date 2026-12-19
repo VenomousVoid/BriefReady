@@ -6,7 +6,6 @@ import {
   normalizeShareOptions,
 } from '../../lib/brief/shareQuestions';
 import { RefreshIcon } from '../app/Icons';
-import { SiteHeader } from '../app/SiteHeader';
 
 type PageState =
   | { type: 'loading' }
@@ -282,7 +281,7 @@ export default function AnswerPage() {
   if (state.type === 'loading') {
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="loading-box" role="status" aria-live="polite">
             <span className="spinner" aria-hidden="true" />
@@ -296,7 +295,7 @@ export default function AnswerPage() {
   if (state.type === 'error') {
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="screen-header-row">
             <div>
@@ -330,7 +329,7 @@ export default function AnswerPage() {
   if (state.type === 'invalid') {
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="screen-header-row">
             <div>
@@ -352,7 +351,7 @@ export default function AnswerPage() {
   if (state.type === 'expired') {
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="screen-header-row">
             <div>
@@ -374,7 +373,7 @@ export default function AnswerPage() {
   if (state.type === 'alreadyAnswered') {
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="screen-header-row">
             <div>
@@ -396,7 +395,7 @@ export default function AnswerPage() {
   if (state.type === 'thankYou') {
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="screen-header-row">
             <div>
@@ -421,7 +420,7 @@ export default function AnswerPage() {
 
     return (
       <div className="app-shell">
-        <SiteHeader />
+        <div className="answer-brand">BriefReady</div>
         <main className="main-content">
           <div className="screen-header-row">
             <div>

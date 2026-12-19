@@ -15,6 +15,43 @@ import {
   XIcon,
 } from './Icons';
 import { useToast } from './Toast';
+import { Tooltip } from './Tooltip';
+
+const CLIENT_LINK_STORAGE_PREFIX = 'briefready:clientLinkUrl:';
+const LINK_UNAVAILABLE_TEXT =
+  'Link not available on this device. Create a new link to get a fresh one.';
+
+function getClientLinkStorageKey(briefId: string): string {
+  return `${CLIENT_LINK_STORAGE_PREFIX}${briefId}`;
+}
+
+function loadSavedLinkUrl(briefId: string | null): string | null {
+  if (!briefId || typeof window === 'undefined') return null;
+  try {
+    const value = window.sessionStorage.getItem(getClientLinkStorageKey(briefId));
+    return value && value.trim() ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLinkUrl(briefId: string, url: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(getClientLinkStorageKey(briefId), url);
+  } catch {
+    // Ignore storage errors (private mode, quota exceeded, unavailable)
+  }
+}
+
+function removeSavedLinkUrl(briefId: string | null): void {
+  if (!briefId || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(getClientLinkStorageKey(briefId));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export type ClientLinkState =
   | { type: 'idle' }
@@ -91,10 +128,15 @@ export function useClientLink({
   const [operating, setOperating] = useState<Operation>(null);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [savedLinkUrl, setSavedLinkUrl] = useState<string | null>(() => loadSavedLinkUrl(briefId));
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightActionRef = useRef(false);
 
   const openQuestions = getOpenQuestions(questions, auditItems);
+
+  useEffect(() => {
+    setSavedLinkUrl(loadSavedLinkUrl(briefId));
+  }, [briefId]);
 
   useEffect(() => {
     return () => {
@@ -207,6 +249,8 @@ export function useClientLink({
         return false;
       }
 
+      removeSavedLinkUrl(briefId);
+      setSavedLinkUrl(null);
       setState({ type: 'revoked', linkId });
       showToast('Client link revoked', 'info');
       return true;
@@ -279,6 +323,11 @@ export function useClientLink({
         linkId: string;
         expiresAt: string;
       };
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const fullUrl = `${origin}/answer#${data.token}`;
+      saveLinkUrl(briefId, fullUrl);
+      setSavedLinkUrl(fullUrl);
 
       setState({
         type: 'created',
@@ -359,14 +408,15 @@ export function useClientLink({
     }
   }
 
-  async function copyLink(token: string) {
+  async function copyLink(token?: string) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const link = `${origin}/answer#${token}`;
+    const link = token ? `${origin}/answer#${token}` : savedLinkUrl;
+    if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setLinkCopied(true);
-      showToast('Client link copied to clipboard');
+      showToast('Link copied');
       copyTimerRef.current = setTimeout(() => {
         setLinkCopied(false);
         copyTimerRef.current = null;
@@ -407,6 +457,7 @@ export function useClientLink({
     canCreate,
     disabledReason,
     linkCopied,
+    savedLinkUrl,
     checkLinkStatus,
     createLink,
     extendLink,
@@ -445,6 +496,7 @@ function ClientLinkPanelContent({
     canCreate,
     disabledReason,
     linkCopied,
+    savedLinkUrl,
     createLink,
     extendLink,
     revokeLink,
@@ -602,7 +654,9 @@ function ClientLinkPanelContent({
           <div className="empty-state-box">
             <p className="empty-state-title">Waiting for client answers</p>
             <p className="quiet-text">
-              Your client hasn&apos;t answered yet. For security, the link URL is only shown once when created — create a new link if you need to copy it again, or paste their reply manually if they responded on WhatsApp or email.
+              {savedLinkUrl
+                ? "Your client hasn't answered yet."
+                : LINK_UNAVAILABLE_TEXT}
             </p>
           </div>
           {confirmingRevoke ? (
@@ -646,6 +700,28 @@ function ClientLinkPanelContent({
             </div>
           ) : (
             <div className="client-link-actions">
+              {savedLinkUrl ? (
+                <button
+                  className={`btn btn-secondary${linkCopied ? ' is-copied' : ''}`}
+                  disabled={operating !== null}
+                  onClick={() => void copyLink()}
+                  type="button"
+                >
+                  {linkCopied ? <CheckIcon /> : <CopyIcon />}
+                  <span>{linkCopied ? 'Copied' : 'Copy link'}</span>
+                </button>
+              ) : (
+                <Tooltip content={LINK_UNAVAILABLE_TEXT}>
+                  <button
+                    className="btn btn-secondary"
+                    disabled
+                    type="button"
+                  >
+                    <CopyIcon />
+                    <span>Copy link</span>
+                  </button>
+                </Tooltip>
+              )}
               <button
                 className="btn btn-secondary"
                 disabled={operating !== null}

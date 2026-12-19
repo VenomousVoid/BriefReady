@@ -9,7 +9,6 @@ import type { BriefVersion } from '../../types/contracts';
 import { compareBriefVersions, deriveVersionActivity } from '../../lib/briefs/scopeHistory';
 import { buildExportFilename, escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
 import { restore } from '../dhruv/privacyAdapter';
-import { DetailsTodoTabs } from './DetailsTodoTabs';
 import { ArrowRightIcon, CheckIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
 import { Tooltip } from './Tooltip';
@@ -111,10 +110,6 @@ export function DetailsPage({
 
   return (
     <div className="details-page">
-      <div className="screen-top-nav-row">
-        <DetailsTodoTabs active="details" onSelectTodo={onViewTodo} />
-      </div>
-
       <div className="screen-header-row">
         <div>
           <h1 className="page-title">Project details</h1>

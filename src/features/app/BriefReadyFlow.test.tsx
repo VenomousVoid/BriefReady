@@ -969,10 +969,7 @@ describe('Two-screen UI rendering', () => {
     );
     expect(detailsMarkup).not.toContain('>Analysis<');
     expect(detailsMarkup).not.toContain('client-link-card');
-    expect(detailsMarkup).toContain('aria-label="Project views"');
-    expect(detailsMarkup).toContain('aria-current="page" class="view-tab is-active"');
-    expect(detailsMarkup).toContain('>Details<');
-    expect(detailsMarkup).toContain('>TODO<');
+    expect(detailsMarkup).not.toContain('aria-label="Project views"');
     expect(detailsMarkup).toContain('Detailed description');
     expect(detailsMarkup).toContain('Scope history');
     expect(detailsMarkup).toContain('Assumed');
@@ -1054,8 +1051,10 @@ describe('Two-screen UI rendering', () => {
     expect(disabledRuleMatch?.[0]).toContain('background: var(--green);');
     expect(disabledRuleMatch?.[0]).not.toContain('var(--brown)');
     const activeVersionTabMatch = css.match(/\.version-tab\.is-active\s*\{[^}]*\}/);
-    expect(activeVersionTabMatch?.[0]).toContain('background: var(--green);');
+    expect(activeVersionTabMatch?.[0]).toContain('background: #EBEBEB;');
+    expect(activeVersionTabMatch?.[0]).toContain('border-bottom: 2px solid #2F2118;');
     expect(activeVersionTabMatch?.[0]).toContain('font-weight: 700;');
+    expect(activeVersionTabMatch?.[0]).not.toContain('var(--green)');
   });
 
   it('renders Edit brief button, edited text with account note, new-info prompt, priority labels, and Undo on assumed items', () => {

@@ -1,28 +1,57 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
-import { BriefProvider } from './context/BriefContext';
-import { ToastProvider } from './features/app/Toast';
-import BriefReadyFlow from './features/app/BriefReadyFlow';
-import DashboardPage from './features/dashboard/DashboardPage';
 import AnswerPage from './features/answer/AnswerPage';
 
-function App() {
-  return (
-    <AuthProvider>
-      <BriefProvider>
-        <ToastProvider>
-          <BrowserRouter>
+const FreelancerRoutes = lazy(async () => {
+  const [
+    { AuthProvider },
+    { BriefProvider },
+    { ToastProvider },
+    { default: BriefReadyFlow },
+    { default: DashboardPage },
+  ] = await Promise.all([
+    import('./context/AuthContext'),
+    import('./context/BriefContext'),
+    import('./features/app/Toast'),
+    import('./features/app/BriefReadyFlow'),
+    import('./features/dashboard/DashboardPage'),
+  ]);
+
+  function RoutesWithAuth() {
+    return (
+      <AuthProvider>
+        <BriefProvider>
+          <ToastProvider>
             <Routes>
               <Route element={<BriefReadyFlow />} path="/" />
               <Route element={<BriefReadyFlow sampleData />} path="/test" />
               <Route element={<DashboardPage />} path="/dashboard" />
-              <Route element={<AnswerPage />} path="/answer" />
               <Route element={<Navigate replace to="/" />} path="*" />
             </Routes>
-          </BrowserRouter>
-        </ToastProvider>
-      </BriefProvider>
-    </AuthProvider>
+          </ToastProvider>
+        </BriefProvider>
+      </AuthProvider>
+    );
+  }
+
+  return { default: RoutesWithAuth };
+});
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AnswerPage />} path="/answer" />
+        <Route
+          element={
+            <Suspense fallback={null}>
+              <FreelancerRoutes />
+            </Suspense>
+          }
+          path="*"
+        />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
