@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase/client';
 import { useAuth } from '../../context/AuthContext';
 import { getOpenQuestions } from '../../lib/brief/buildPlan';
+import { buildShareQuestions } from '../../lib/brief/shareQuestions';
 import type { AuditItem, Question } from '../../types';
 import type { ShareQuestion, ClientAnswer } from '../../types/contracts';
 import { CheckIcon, LinkIcon, RefreshIcon, XIcon } from './Icons';
@@ -123,16 +124,8 @@ export function ClientLinkSection({
 
     setState({ type: 'creating' });
     try {
-      // Snapshot the MASKED questions (stable ids, text, options)
-      const shareQuestions: ShareQuestion[] = openQuestions.map((q) => ({
-        id: q.id, // Stable: uses item.id from audit or 'timeline'
-        text: q.text, // Already masked
-        options: [
-          ...q.options.map((opt) => ({ id: opt, label: opt })), // Already masked options
-          { id: 'other', label: 'Other' },
-          { id: 'not-sure', label: 'Not sure' },
-        ],
-      }));
+      // Snapshot the MASKED questions (stable ids, text, deduplicated options with one Other & Not sure)
+      const shareQuestions: ShareQuestion[] = buildShareQuestions(openQuestions);
 
       console.log('[ClientLinkSection] Creating link with briefId:', briefId);
 

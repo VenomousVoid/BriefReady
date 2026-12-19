@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
-import type { ShareQuestion } from '../../types/contracts';
+import { useEffect, useRef, useState } from 'react';
+import { MAX_OTHER_TEXT_LENGTH, type ShareQuestion } from '../../types/contracts';
+import {
+  isNotSureOption,
+  isOtherOption,
+  normalizeShareOptions,
+} from '../../lib/brief/shareQuestions';
 
 type PageState =
   | { type: 'loading' }
@@ -12,15 +17,32 @@ type PageState =
 
 interface Answer {
   questionId: string;
-  selectedOptionId?: string;
+  selectedOptionId: string;
   otherText?: string;
-  notSure?: boolean;
+}
+
+function getCodePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
+function clampCodePoints(value: string, max: number): string {
+  const chars = Array.from(value);
+  return chars.length <= max ? value : chars.slice(0, max).join('');
+}
+
+function normalizeQuestions(questions: ShareQuestion[]): ShareQuestion[] {
+  return questions.map((question) => ({
+    ...question,
+    options: normalizeShareOptions(question.options),
+  }));
 }
 
 export default function AnswerPage() {
   const [state, setState] = useState<PageState>({ type: 'loading' });
   const [token, setToken] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Map<string, Answer>>(new Map());
+  const [errors, setErrors] = useState<Map<string, string>>(new Map());
+  const otherInputRefs = useRef<Map<string, HTMLInputElement | null>>(new Map());
 
   useEffect(() => {
     document.title = 'Answer questions · BriefReady';
@@ -79,7 +101,11 @@ export default function AnswerPage() {
         if (data.alreadySubmitted) {
           setState({ type: 'alreadyAnswered' });
         } else {
-          setState({ type: 'form', questions: data.questions, expiresAt: data.expiresAt });
+          setState({
+            type: 'form',
+            questions: normalizeQuestions(data.questions),
+            expiresAt: data.expiresAt,
+          });
         }
       } catch {
         setState({ type: 'invalid' });
@@ -89,12 +115,54 @@ export default function AnswerPage() {
     void fetchQuestions();
   }, []);
 
-  function handleAnswerChange(questionId: string, answer: Answer) {
-    setAnswers((prev) => {
+  function clearError(questionId: string) {
+    setErrors((prev) => {
+      if (!prev.has(questionId)) return prev;
       const next = new Map(prev);
-      next.set(questionId, answer);
+      next.delete(questionId);
       return next;
     });
+  }
+
+  function handleOptionSelect(questionId: string, optionId: string, isOther: boolean) {
+    setAnswers((prev) => {
+      const next = new Map(prev);
+      const existing = prev.get(questionId);
+      next.set(questionId, {
+        questionId,
+        selectedOptionId: optionId,
+        ...(isOther
+          ? {
+              otherText:
+                existing?.selectedOptionId === optionId ? (existing.otherText ?? '') : '',
+            }
+          : {}),
+      });
+      return next;
+    });
+    clearError(questionId);
+
+    if (isOther) {
+      window.setTimeout(() => {
+        otherInputRefs.current.get(questionId)?.focus();
+      }, 0);
+    }
+  }
+
+  function handleOtherTextChange(questionId: string, optionId: string, rawValue: string) {
+    const nextText = clampCodePoints(rawValue, MAX_OTHER_TEXT_LENGTH);
+    setAnswers((prev) => {
+      const next = new Map(prev);
+      next.set(questionId, {
+        questionId,
+        selectedOptionId: optionId,
+        otherText: nextText,
+      });
+      return next;
+    });
+    if (nextText.trim().length > 0) {
+      clearError(questionId);
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -102,20 +170,54 @@ export default function AnswerPage() {
 
     if (state.type !== 'form' || !token) return;
 
-    setState({ type: 'submitting', questions: state.questions });
+    const nextErrors = new Map<string, string>();
+    const submissionAnswers: Array<
+      | { questionId: string; optionId: string }
+      | { questionId: string; otherText: string }
+      | { questionId: string; notSure: true }
+    > = [];
 
-    const submissionAnswers = Array.from(answers.values()).map((answer) => {
-      if (answer.notSure) {
-        return { questionId: answer.questionId, notSure: true as const };
+    for (const question of state.questions) {
+      const answer = answers.get(question.id);
+      if (!answer?.selectedOptionId) {
+        nextErrors.set(question.id, 'Please choose an option');
+        continue;
       }
-      if (answer.otherText) {
-        return { questionId: answer.questionId, otherText: answer.otherText };
+
+      const selectedOption = question.options.find((opt) => opt.id === answer.selectedOptionId);
+      if (!selectedOption) {
+        nextErrors.set(question.id, 'Please choose an option');
+        continue;
       }
-      if (answer.selectedOptionId) {
-        return { questionId: answer.questionId, optionId: answer.selectedOptionId };
+
+      if (isOtherOption(selectedOption)) {
+        const trimmed = (answer.otherText ?? '').trim();
+        if (!trimmed) {
+          nextErrors.set(question.id, 'Please tell us what you mean.');
+          continue;
+        }
+        submissionAnswers.push({ questionId: question.id, otherText: trimmed });
+      } else if (isNotSureOption(selectedOption)) {
+        submissionAnswers.push({ questionId: question.id, notSure: true });
+      } else {
+        submissionAnswers.push({ questionId: question.id, optionId: selectedOption.id });
       }
-      return { questionId: answer.questionId, notSure: true as const };
-    });
+    }
+
+    if (nextErrors.size > 0) {
+      setErrors(nextErrors);
+      const firstInvalidQuestion = state.questions.find((q) => nextErrors.has(q.id));
+      if (firstInvalidQuestion) {
+        const otherInput = otherInputRefs.current.get(firstInvalidQuestion.id);
+        if (otherInput) {
+          otherInput.focus();
+        }
+      }
+      return;
+    }
+
+    setErrors(new Map());
+    setState({ type: 'submitting', questions: state.questions });
 
     try {
       const response = await fetch('/api/client-answer', {
@@ -243,40 +345,115 @@ export default function AnswerPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit}>
+          <form noValidate onSubmit={handleSubmit}>
             <section className="panel">
               <div className="answer-questions-list">
                 {questions.map((question, index) => {
                   const currentAnswer = answers.get(question.id);
                   const questionNumber = index + 1;
+                  const radioGroupName = `question-${questionNumber}-${question.id}`;
+                  const questionError = errors.get(question.id);
+                  const selectedOption = question.options.find(
+                    (opt) => opt.id === currentAnswer?.selectedOptionId,
+                  );
+                  const isOtherSelected = Boolean(selectedOption && isOtherOption(selectedOption));
+                  const errorId = `q${questionNumber}-error`;
 
                   return (
-                    <fieldset key={question.id} className="answer-question-fieldset">
+                    <fieldset
+                      aria-invalid={questionError ? true : undefined}
+                      className="answer-question-fieldset"
+                      key={question.id}
+                    >
                       <legend className="answer-question-legend">
                         {questionNumber}. {question.text}
                       </legend>
 
                       <div className="answer-options-list">
-                        {question.options.map((option) => {
-                          const optionId = `q${questionNumber}-${option.id}`;
-                          const isSelected =
-                            currentAnswer?.selectedOptionId === option.id &&
-                            !currentAnswer?.notSure &&
-                            !currentAnswer?.otherText;
+                        {question.options.map((option, optionIndex) => {
+                          const optionDomId = `q${questionNumber}-opt-${optionIndex}`;
+                          const isOther = isOtherOption(option);
+                          const isSelected = currentAnswer?.selectedOptionId === option.id;
+
+                          if (isOther) {
+                            const otherText = currentAnswer?.otherText ?? '';
+                            const charCount = getCodePointLength(otherText);
+
+                            return (
+                              <div className="answer-other-wrap" key={option.id}>
+                                <label
+                                  className={`answer-option-label${isSelected ? ' is-selected' : ''}`}
+                                  htmlFor={optionDomId}
+                                >
+                                  <input
+                                    checked={isSelected}
+                                    className="answer-option-radio"
+                                    disabled={isSubmitting}
+                                    id={optionDomId}
+                                    name={radioGroupName}
+                                    onChange={() =>
+                                      handleOptionSelect(question.id, option.id, true)
+                                    }
+                                    type="radio"
+                                    value={option.id}
+                                  />
+                                  <span className="answer-option-text">{option.label}</span>
+                                </label>
+                                {isSelected && (
+                                  <div className="answer-other-details">
+                                    <input
+                                      aria-describedby={questionError ? errorId : undefined}
+                                      aria-invalid={questionError ? true : undefined}
+                                      aria-label={`Other answer for question ${questionNumber}`}
+                                      autoFocus
+                                      className="text-field answer-other-input"
+                                      disabled={isSubmitting}
+                                      onChange={(e) =>
+                                        handleOtherTextChange(
+                                          question.id,
+                                          option.id,
+                                          e.target.value,
+                                        )
+                                      }
+                                      placeholder="Please specify"
+                                      ref={(el) => {
+                                        otherInputRefs.current.set(question.id, el);
+                                      }}
+                                      type="text"
+                                      value={otherText}
+                                    />
+                                    <div className="answer-other-meta">
+                                      {questionError ? (
+                                        <p className="answer-field-error" id={errorId} role="alert">
+                                          {questionError}
+                                        </p>
+                                      ) : (
+                                        <span />
+                                      )}
+                                      <span className="answer-char-count" aria-live="polite">
+                                        {charCount} / {MAX_OTHER_TEXT_LENGTH}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
 
                           return (
-                            <label key={option.id} className="answer-option-label">
+                            <label
+                              className={`answer-option-label${isSelected ? ' is-selected' : ''}`}
+                              htmlFor={optionDomId}
+                              key={option.id}
+                            >
                               <input
                                 checked={isSelected}
                                 className="answer-option-radio"
                                 disabled={isSubmitting}
-                                id={optionId}
-                                name={`question-${question.id}`}
+                                id={optionDomId}
+                                name={radioGroupName}
                                 onChange={() =>
-                                  handleAnswerChange(question.id, {
-                                    questionId: question.id,
-                                    selectedOptionId: option.id,
-                                  })
+                                  handleOptionSelect(question.id, option.id, false)
                                 }
                                 type="radio"
                                 value={option.id}
@@ -285,64 +462,13 @@ export default function AnswerPage() {
                             </label>
                           );
                         })}
-
-                        <div className="answer-other-wrap">
-                          <label className="answer-option-label">
-                            <input
-                              checked={Boolean(currentAnswer?.otherText)}
-                              className="answer-option-radio"
-                              disabled={isSubmitting}
-                              id={`q${questionNumber}-other`}
-                              name={`question-${question.id}`}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  handleAnswerChange(question.id, {
-                                    questionId: question.id,
-                                    otherText: '',
-                                  });
-                                }
-                              }}
-                              type="radio"
-                            />
-                            <span className="answer-option-text">Other</span>
-                          </label>
-                          {currentAnswer?.otherText !== undefined && (
-                            <input
-                              aria-label={`Other answer for question ${questionNumber}`}
-                              className="text-field answer-other-input"
-                              disabled={isSubmitting}
-                              maxLength={500}
-                              onChange={(e) =>
-                                handleAnswerChange(question.id, {
-                                  questionId: question.id,
-                                  otherText: e.target.value,
-                                })
-                              }
-                              placeholder="Please specify"
-                              type="text"
-                              value={currentAnswer.otherText}
-                            />
-                          )}
-                        </div>
-
-                        <label className="answer-option-label">
-                          <input
-                            checked={Boolean(currentAnswer?.notSure)}
-                            className="answer-option-radio"
-                            disabled={isSubmitting}
-                            id={`q${questionNumber}-notsure`}
-                            name={`question-${question.id}`}
-                            onChange={() =>
-                              handleAnswerChange(question.id, {
-                                questionId: question.id,
-                                notSure: true,
-                              })
-                            }
-                            type="radio"
-                          />
-                          <span className="answer-option-text">Not sure</span>
-                        </label>
                       </div>
+
+                      {questionError && !isOtherSelected && (
+                        <p className="answer-field-error" id={errorId} role="alert">
+                          {questionError}
+                        </p>
+                      )}
                     </fieldset>
                   );
                 })}
@@ -351,7 +477,7 @@ export default function AnswerPage() {
               <div className="answer-submit-wrap">
                 <button
                   className="btn btn-primary"
-                  disabled={isSubmitting || answers.size === 0}
+                  disabled={isSubmitting}
                   type="submit"
                 >
                   {isSubmitting ? 'Submitting…' : 'Submit answers'}
