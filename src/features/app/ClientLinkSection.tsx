@@ -179,7 +179,10 @@ export function useClientLink({
       });
 
       if (!response.ok) {
-        setState({ type: 'idle' });
+        setState({
+          type: 'error',
+          message: 'Couldn\'t check link status',
+        });
         return;
       }
 
@@ -215,7 +218,10 @@ export function useClientLink({
       }
     } catch (error) {
       console.error('Link status check failed:', error);
-      setState({ type: 'idle' });
+      setState({
+        type: 'error',
+        message: 'Couldn\'t check link status',
+      });
     }
   }, [briefId, sessionToken]);
 
@@ -812,7 +818,11 @@ function ClientLinkPanelContent({
 
       {state.type === 'error' && (
         <div className="error-box" role="alert">
-          <p className="error-title">Couldn&apos;t complete that action</p>
+          <p className="error-title">
+            {state.message === 'Couldn\'t check link status'
+              ? 'Couldn\'t check link status'
+              : 'Couldn\'t complete that action'}
+          </p>
           <p>{state.message}</p>
           <div className="error-actions">
             <button

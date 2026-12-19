@@ -299,7 +299,7 @@ export function ScreenOne({
                 <div className="error-actions">
                   <button className="btn btn-secondary" onClick={onAnalyze} type="button">
                     <RefreshIcon />
-                    <span>Retry</span>
+                    <span>{error === 'The AI is busy right now. Please try again in a minute.' ? 'Try again' : 'Retry'}</span>
                   </button>
                 </div>
               </div>
@@ -312,7 +312,7 @@ export function ScreenOne({
                 <div className="error-actions">
                   <button className="btn btn-secondary" onClick={onAnalyze} type="button">
                     <RefreshIcon />
-                    <span>Retry</span>
+                    <span>{error === 'The AI is busy right now. Please try again in a minute.' ? 'Try again' : 'Retry'}</span>
                   </button>
                 </div>
                 {showManualFallback && (

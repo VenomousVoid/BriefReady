@@ -113,7 +113,7 @@ export async function extract(
         : undefined;
       const message =
         code === 'MODEL_UNAVAILABLE' || response.status === 502 || response.status === 503
-          ? 'The AI is busy right now, please try again'
+          ? 'The AI is busy right now. Please try again in a minute.'
           : response.status === 429
             ? retryAfterSeconds
               ? `Rate limit reached. Please wait ${formatWaitDuration(retryAfterSeconds)} before trying again.`

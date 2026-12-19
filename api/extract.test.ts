@@ -350,20 +350,26 @@ describe('extract API request handling', () => {
     expect(state.body).toEqual({ error: { code: 'MODEL_UNAVAILABLE' } });
     expect(generateContentMock).toHaveBeenCalledTimes(2);
     const logOutput = loggedErrors.flat().join(' ');
-    expect(logOutput).toContain('Gemini extraction failed');
-    expect(logOutput).toContain('[REDACTED]');
+    expect(logOutput).toContain('"status":503');
+    expect(logOutput).toContain('"model":"fallback-model"');
+    expect(logOutput).toContain('"timestamp"');
     expect(logOutput).not.toContain('test-secret-key');
     expect(logOutput).not.toContain(maskedText);
   });
 
-  it('does not make a fallback attempt when GEMINI_FALLBACK_MODEL is unset', async () => {
+  it('retries the primary model once after 1 second when GEMINI_FALLBACK_MODEL is unset', async () => {
     process.env.GEMINI_API_KEY = 'test-key';
     process.env.GEMINI_MODEL = 'primary-model';
     delete process.env.GEMINI_FALLBACK_MODEL;
-    generateContentMock.mockRejectedValueOnce(Object.assign(
-      new Error('Primary model is unavailable'),
-      { status: 503 },
-    ));
+    generateContentMock
+      .mockRejectedValueOnce(Object.assign(
+        new Error('Primary model is unavailable'),
+        { status: 503 },
+      ))
+      .mockRejectedValueOnce(Object.assign(
+        new Error('Primary model retry unavailable'),
+        { status: 503 },
+      ));
 
     const { response, state } = createResponse();
     await handler({
@@ -374,7 +380,7 @@ describe('extract API request handling', () => {
 
     expect(state.status).toBe(503);
     expect(state.body).toEqual({ error: { code: 'MODEL_UNAVAILABLE' } });
-    expect(generateContentMock).toHaveBeenCalledTimes(1);
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
   });
 
   it('times out the Gemini call on the server and returns 504', async () => {

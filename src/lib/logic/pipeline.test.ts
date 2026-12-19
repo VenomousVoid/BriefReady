@@ -209,12 +209,12 @@ describe('pipeline', () => {
     await expect(api.extract('masked request')).rejects.toMatchObject({
       code: 'MODEL_UNAVAILABLE',
       status: 503,
-      message: 'The AI is busy right now, please try again',
+      message: 'The AI is busy right now. Please try again in a minute.',
     });
     await expect(api.extract('masked request')).rejects.toMatchObject({
       code: 'EXTRACTION_FAILED',
       status: 502,
-      message: 'The AI is busy right now, please try again',
+      message: 'The AI is busy right now. Please try again in a minute.',
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

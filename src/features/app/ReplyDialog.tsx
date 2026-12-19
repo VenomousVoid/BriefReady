@@ -313,7 +313,7 @@ export function ReplyDialog({
             <div className="error-actions">
               <button className="btn btn-secondary" onClick={() => onSubmit(false)} type="button">
                 <RefreshIcon />
-                <span>Retry</span>
+                <span>{error === 'The AI is busy right now. Please try again in a minute.' ? 'Try again' : 'Retry'}</span>
               </button>
               {effectiveStatus !== 'rate-limited' && (
                 <button className="btn btn-link" onClick={() => onSubmit(true)} type="button">

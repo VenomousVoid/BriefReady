@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import type { ExtractRequest, ExtractResponse } from '../src/types';
+import type { ExtractRequest, ExtractResponse } from '../src/types/index.js';
 import { countCodePoints, MAX_INPUT_LENGTH } from '../src/lib/logic/normalize.js';
 
 export const FIELD_IDS = [
@@ -175,15 +175,21 @@ function getModelErrorStatus(error: unknown): number | undefined {
 
 function isModelUnavailable(error: unknown): boolean {
   const status = getModelErrorStatus(error);
-  return status === 429 || status === 503;
+  if (status === 429 || status === 503) return true;
+  if (typeof error !== 'object' || error === null) return false;
+  const code = 'code' in error ? error.code : undefined;
+  return code === 'UNAVAILABLE' ||
+    code === 'RESOURCE_EXHAUSTED' ||
+    code === 'OVERLOADED';
 }
 
-function logGeminiError(error: unknown, maskedText: string) {
-  const message = error instanceof Error ? error.message : String(error);
-  const safeMessage = [process.env.GEMINI_API_KEY, maskedText]
-    .filter((value): value is string => Boolean(value))
-    .reduce((text, value) => text.replaceAll(value, '[REDACTED]'), message);
-  console.error('Gemini extraction failed:', safeMessage);
+function logGeminiError(error: unknown, modelName: string) {
+  const status = getModelErrorStatus(error) ?? 'unknown';
+  console.error(JSON.stringify({
+    status,
+    model: modelName,
+    timestamp: new Date().toISOString(),
+  }));
 }
 
 export default async function handler(request: ApiRequest, response: ApiResponse) {
@@ -304,18 +310,26 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       try {
         return await generateWithTimeout(model);
       } catch (error) {
-        if (
-          timedOut ||
-          !isModelUnavailable(error) ||
-          !fallbackModel ||
-          fallbackModel === model
-        ) {
+        if (timedOut || !isModelUnavailable(error)) {
           throw error;
         }
 
-        fallbackAttempted = true;
-        logGeminiError(error, maskedText);
-        return generateWithTimeout(fallbackModel);
+        logGeminiError(error, model);
+        const retryModel = fallbackModel && fallbackModel !== model ? fallbackModel : model;
+        if (fallbackModel && fallbackModel !== model) fallbackAttempted = true;
+        if (retryModel === model) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        try {
+          return await generateWithTimeout(retryModel);
+        } catch (retryError) {
+          logGeminiError(retryError, retryModel);
+          if (timedOut) throw retryError;
+          if (isModelUnavailable(retryError)) {
+            throw Object.assign(new Error('MODEL_UNAVAILABLE'), { status: 503 });
+          }
+          throw retryError;
+        }
       }
     })();
 
@@ -349,8 +363,8 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const extractResponse: ExtractResponse = validated.data;
     return response.status(200).json(extractResponse);
   } catch (error) {
-    logGeminiError(error, maskedText);
     if (timedOut) {
+      logGeminiError(error, model);
       return errorResponse(
         response,
         504,
@@ -358,6 +372,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       );
     }
     if (isModelUnavailable(error)) {
+      logGeminiError(error, fallbackAttempted ? (fallbackModel || model) : model);
       return errorResponse(response, 503, 'MODEL_UNAVAILABLE');
     }
     return errorResponse(
