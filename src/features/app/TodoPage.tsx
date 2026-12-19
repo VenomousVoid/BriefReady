@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { AssumedSummaryItem, TodoTask } from '../../lib/brief/buildPlan';
+import { hasConfirmedDateOrDuration } from '../../lib/logic/deadline';
+import type { Question } from '../../types';
 import {
   buildExportFilename,
   buildTodoHtmlDocument,
@@ -11,6 +13,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CircleIcon,
   DownloadIcon,
   EditIcon,
   PlusIcon,
@@ -28,8 +31,12 @@ interface TodoPageProps {
   assumedItems: AssumedSummaryItem[];
   pendingCount: number;
   deadlineConfirmed: boolean;
+  timelineQuestion?: Question;
+  timelineDraftAnswer?: string;
   onBackToAnalysis: () => void;
   onViewDetails?: () => void;
+  onSelectDeadline?: (questionId: string, value: string) => void;
+  onConfirmDeadline?: (question: Question, value: string) => void;
   onToggleTask: (taskId: string) => void;
   onEditTask: (taskId: string, nextText: string) => void;
   onAddTask: (text: string) => void;
@@ -46,8 +53,12 @@ export function TodoPage({
   assumedItems,
   pendingCount,
   deadlineConfirmed,
+  timelineQuestion,
+  timelineDraftAnswer = '',
   onBackToAnalysis,
   onViewDetails,
+  onSelectDeadline,
+  onConfirmDeadline,
   onToggleTask,
   onEditTask,
   onAddTask,
@@ -64,9 +75,9 @@ export function TodoPage({
   const downloadButtonRef = useRef<HTMLButtonElement>(null);
   const wasConfirmOpenRef = useRef(false);
 
-  const isDisabled = pendingCount > 0;
+  const isDisabled = pendingCount > 0 || !deadlineConfirmed;
   const disabledReason = !deadlineConfirmed
-    ? `TODO is disabled while ${pendingCount} ${pendingCount === 1 ? 'question is' : 'questions are'} pending (a confirmed deadline is required).`
+    ? 'TODO is disabled until a confirmed deadline is required.'
     : `TODO is disabled while ${pendingCount} ${pendingQuestionsWord(pendingCount)} pending.`;
 
   useEffect(() => {
@@ -170,13 +181,75 @@ export function TodoPage({
       {isDisabled ? (
         <section className="panel todo-disabled-panel" aria-labelledby="todo-locked-heading">
           <h2 id="todo-locked-heading" className="panel-title">TODO locked</h2>
-          <p className="quiet-text">{disabledReason}</p>
-          <div className="todo-locked-actions">
-            <button className="btn btn-secondary" onClick={onBackToAnalysis} type="button">
-              <ArrowLeftIcon />
-              <span>Return to Analysis</span>
-            </button>
-          </div>
+          {!deadlineConfirmed && timelineQuestion ? (
+            <div className="deadline-confirm-control">
+              {timelineQuestion.options.map((option) => (
+                <button
+                  aria-pressed={timelineDraftAnswer === option}
+                  className={`btn btn-option${timelineDraftAnswer === option ? ' is-selected' : ''}`}
+                  key={option}
+                  onClick={() => onSelectDeadline?.(timelineQuestion.id, option)}
+                  type="button"
+                >
+                  {timelineDraftAnswer === option ? <CheckIcon /> : <CircleIcon />}
+                  <span>{option}</span>
+                </button>
+              ))}
+              {timelineQuestion.suggestedDate && (
+                <button
+                  aria-pressed={timelineDraftAnswer === timelineQuestion.suggestedDate}
+                  className={`btn btn-option${timelineDraftAnswer === timelineQuestion.suggestedDate ? ' is-selected' : ''}`}
+                  onClick={() => onSelectDeadline?.(timelineQuestion.id, timelineQuestion.suggestedDate!)}
+                  type="button"
+                >
+                  {timelineDraftAnswer === timelineQuestion.suggestedDate ? <CheckIcon /> : <CircleIcon />}
+                  <span>
+                    Assumed from &ldquo;{timelineQuestion.suggestedDateLabel}&rdquo;: {timelineQuestion.suggestedDate} (confirm with client)
+                  </span>
+                </button>
+              )}
+              <label className="field-label" htmlFor="todo-deadline-date">
+                Or enter a target date
+              </label>
+              <input
+                id="todo-deadline-date"
+                className="text-field date-field"
+                onChange={(event) => onSelectDeadline?.(timelineQuestion.id, event.target.value)}
+                type="date"
+                value={/^\d{4}-\d{2}-\d{2}$/.test(timelineDraftAnswer) ? timelineDraftAnswer : ''}
+              />
+              {timelineDraftAnswer &&
+                !timelineDraftAnswer.toLowerCase().includes('not sure') &&
+                !hasConfirmedDateOrDuration(timelineDraftAnswer) && (
+                  <p className="quiet-text deadline-hint">
+                    Enter a specific date or duration (e.g. 2 weeks or 2026-12-20).
+                  </p>
+                )}
+              <button
+                className="btn btn-secondary"
+                disabled={
+                  !timelineDraftAnswer ||
+                  timelineDraftAnswer.toLowerCase().includes('not sure') ||
+                  !hasConfirmedDateOrDuration(timelineDraftAnswer)
+                }
+                onClick={() => onConfirmDeadline?.(timelineQuestion, timelineDraftAnswer)}
+                type="button"
+              >
+                <CheckIcon />
+                <span>Confirm deadline</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="quiet-text">{disabledReason}</p>
+              <div className="todo-locked-actions">
+                <button className="btn btn-secondary" onClick={onBackToAnalysis} type="button">
+                  <ArrowLeftIcon />
+                  <span>Return to Analysis</span>
+                </button>
+              </div>
+            </>
+          )}
         </section>
       ) : (
         <div className="details-stack">

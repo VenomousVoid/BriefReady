@@ -1488,6 +1488,13 @@ select {
   margin-top: 0.25rem;
 }
 
+.deadline-confirm-control {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  max-width: 520px;
+}
+
 .todo-add-form {
   display: flex;
   align-items: center;

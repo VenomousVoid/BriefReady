@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { buildProjectDescription, getAssumedItems } from '../../lib/brief/buildPlan';
 import { isDeferredItem } from '../../lib/logic/itemClassification';
 import type { Flag } from '../../lib/logic/flags';
@@ -9,7 +9,7 @@ import type { BriefVersion } from '../../types/contracts';
 import { compareBriefVersions, deriveVersionActivity } from '../../lib/briefs/scopeHistory';
 import { buildExportFilename, escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
 import { restore } from '../dhruv/privacyAdapter';
-import { ArrowRightIcon, CheckIcon, UndoIcon } from './Icons';
+import { ArrowRightIcon, CheckIcon, ReplyIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
 import { Tooltip } from './Tooltip';
 
@@ -28,6 +28,7 @@ interface DetailsPageProps {
   mergedBannerMessage?: string;
   onMarkAgreed?: (versionId: string) => void;
   onBackToAnalysis?: () => void;
+  onOpenReply?: () => void;
   onViewTodo: () => void;
   onUndoAssumption?: (itemId: string) => void;
 }
@@ -57,6 +58,7 @@ export function DetailsPage({
   versions: versionsProp = [],
   mergedBannerMessage = '',
   onMarkAgreed,
+  onOpenReply,
   onViewTodo,
   onUndoAssumption,
 }: DetailsPageProps) {
@@ -65,6 +67,9 @@ export function DetailsPage({
   const latestVersion = versions[versions.length - 1];
   const selectedVersion =
     versions.find((version) => version.id === selectedVersionId) ?? latestVersion;
+  useEffect(() => {
+    if (latestVersion) setSelectedVersionId(latestVersion.id);
+  }, [latestVersion?.id]);
   const agreedVersion = versions.find((version) => version.agreed);
   const previousVersion = selectedVersion
     ? versions.find((version) => version.versionNumber === selectedVersion.versionNumber - 1)
@@ -217,6 +222,18 @@ export function DetailsPage({
                     type="button"
                   >
                     {selectedVersion.agreed ? 'Agreed baseline' : 'Mark as agreed'}
+                  </button>
+                </Tooltip>
+              )}
+              {onOpenReply && (
+                <Tooltip content="Paste a new message from your client to compare it with the agreed scope">
+                  <button
+                    className="btn btn-secondary btn-compact"
+                    onClick={onOpenReply}
+                    type="button"
+                  >
+                    <ReplyIcon />
+                    <span>Add client reply</span>
                   </button>
                 </Tooltip>
               )}

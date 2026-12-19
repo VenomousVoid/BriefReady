@@ -964,6 +964,7 @@ describe('Two-screen UI rendering', () => {
         scopeChanges: [],
         versions: detailsVersions,
         onMarkAgreed: () => {},
+        onOpenReply: () => {},
         onViewTodo: () => {},
       }),
     );
@@ -985,6 +986,7 @@ describe('Two-screen UI rendering', () => {
     expect(detailsMarkup).toContain('Client reply');
     expect(detailsMarkup).toContain('tooltip-trigger');
     expect(detailsMarkup).toContain('Mark as agreed');
+    expect(detailsMarkup).toContain('Add client reply');
     expect(detailsMarkup).toContain('Export change request');
 
     // Locked TodoPage while questions are pending
@@ -997,7 +999,11 @@ describe('Two-screen UI rendering', () => {
         assumedItems: [],
         pendingCount: 2,
         deadlineConfirmed: false,
+        timelineQuestion,
+        timelineDraftAnswer: '2026-12-20',
         onBackToAnalysis: () => {},
+        onSelectDeadline: () => {},
+        onConfirmDeadline: () => {},
         onToggleTask: () => {},
         onEditTask: () => {},
         onAddTask: () => {},
@@ -1006,7 +1012,9 @@ describe('Two-screen UI rendering', () => {
       }),
     );
     expect(lockedTodoMarkup).toContain('TODO locked');
-    expect(lockedTodoMarkup).toContain('TODO is disabled while 2 questions are pending (a confirmed deadline is required).');
+    expect(lockedTodoMarkup).toContain('Within 1 week (rush pricing)');
+    expect(lockedTodoMarkup).toContain('type="date"');
+    expect(lockedTodoMarkup).toContain('Confirm deadline');
     expect(lockedTodoMarkup).toContain('>Analysis<');
     expect(lockedTodoMarkup).toContain('>Download<');
 

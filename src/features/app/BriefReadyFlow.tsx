@@ -1007,6 +1007,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         if (pendingQuestions.length === 0 && nextPending.length > 0) {
           setReopenedFromReply(true);
           setActiveView('review');
+        } else if (nextPending.length === 0) {
+          setReopenedFromReply(false);
+          setActiveView('details');
+          setMergedBannerMessage(
+            `Client reply was merged into Version ${(versions.length || 1) + 1}.`,
+          );
         }
         setSubmittedTokenMap(approved.tokenMap);
         setMaskedReplies((current) => [...current, approved.maskedText]);
@@ -1069,6 +1075,13 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       if (pendingQuestions.length === 0 && nextPending.length > 0) {
         setReopenedFromReply(true);
         setActiveView('review');
+        setMergedBannerMessage('');
+      } else if (nextPending.length === 0) {
+        setReopenedFromReply(false);
+        setActiveView('details');
+        setMergedBannerMessage(
+          `Client reply was merged into Version ${(versions.length || 1) + 1}.`,
+        );
       }
       setSubmittedTokenMap(approved.tokenMap);
       setMaskedReplies((current) => [...current, approved.maskedText]);
@@ -1452,8 +1465,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             assumedItems={assumedSummaryItems}
             pendingCount={pendingQuestions.length}
             deadlineConfirmed={deadlineConfirmed}
+            timelineQuestion={pendingQuestions.find((question) => question.fieldId === 'timeline')}
+            timelineDraftAnswer={draftAnswers.timeline}
             onBackToAnalysis={() => setActiveView('review')}
             onViewDetails={() => setActiveView('details')}
+            onSelectDeadline={(questionId, value) => updateDraftAnswer(questionId, value)}
+            onConfirmDeadline={(question, value) => confirmQuestion(question, value)}
             onToggleTask={toggleTodoTask}
             onEditTask={editTodoTask}
             onAddTask={addTodoTask}
@@ -1476,6 +1493,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             briefId={activeBriefId}
             mergedBannerMessage={mergedBannerMessage}
             onMarkAgreed={markVersionAgreed}
+            onOpenReply={openReplyPopup}
             onViewTodo={() => setActiveView('todo')}
             onUndoAssumption={undoAssumption}
           />
