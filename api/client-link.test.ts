@@ -31,12 +31,16 @@ const { briefId, service } = vi.hoisted(() => {
   return { userId, briefId, linkId, service };
 });
 
-vi.mock('./_clientLink.js', () => ({
-  getServiceClient: () => service,
-  newToken: () => 'token',
-  hashToken: () => 'hash',
-  LINK_TTL_MS: 60_000,
-}));
+vi.mock('./_clientLink.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./_clientLink.js')>();
+  return {
+    ...actual,
+    getServiceClient: () => service,
+    newToken: () => 'token',
+    hashToken: () => 'hash',
+    LINK_TTL_MS: 60_000,
+  };
+});
 
 import handler from './client-link';
 

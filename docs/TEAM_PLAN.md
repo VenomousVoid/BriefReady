@@ -186,5 +186,4 @@ Use React + TypeScript and add tests for pure logic.
 - Client replies have a masked preview and approval step. The approved masked reply is extracted and compared with original scope through `diffScope()`.
 - Definition of Done and responsibility sections show extracted deliverables/features and responsibility items with their quotes. Empty sections state when details were not extracted.
 - The address matcher is a suggestion, not a guarantee; review the masked preview before approving it.
-- The 30-request evaluation set and gold labels still need to be assembled and reviewed. No evaluation score is claimed in this plan or README.
-- Sign-in and saved briefs remain out of scope; no new backend or dependency was added.
+- **Round 3 update (19 Dec 2026)**: The notes above reflect the original Round 2 handover snapshot. A 30-message synthetic Hinglish evaluation set now lives in `eval/hinglish/` (results in `docs/HINGLISH-EVAL-REPORT.md`), and optional Google sign-in, masked brief persistence (Supabase), and client answer links are implemented — see `README.md`, `docs/ARCHITECTURE.md`, and `docs/round3-improvements.md`.

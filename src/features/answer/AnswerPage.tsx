@@ -548,6 +548,9 @@ export default function AnswerPage() {
                                       type="text"
                                       value={otherText}
                                     />
+                                    <p className="quiet-text">
+                                      Please don&apos;t include phone numbers, emails or other personal details.
+                                    </p>
                                     <div className="answer-other-meta">
                                       {questionError ? (
                                         <p className="answer-field-error" id={errorId} role="alert">

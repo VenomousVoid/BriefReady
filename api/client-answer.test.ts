@@ -11,8 +11,11 @@ const mockDb = vi.hoisted(() => ({
   updateFails: false,
 }));
 
-vi.mock('./_clientLink.js', () => ({
-  getServiceClient: () => {
+vi.mock('./_clientLink.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./_clientLink.js')>();
+  return {
+    ...actual,
+    getServiceClient: () => {
     let operation: 'select' | 'update' = 'select';
     const query = {
       from: () => query,
@@ -39,14 +42,19 @@ vi.mock('./_clientLink.js', () => ({
     return { from: () => query };
   },
   hashToken: (token: string) => `hash:${token}`,
-}));
+  };
+});
 
 import handler from './client-answer.js';
 
 function createResponse() {
-  const state: { status?: number; body?: unknown } = {};
+  const state: { status?: number; body?: unknown; headers: Record<string, string> } = {
+    headers: {},
+  };
   const response = {
-    setHeader: () => response,
+    setHeader(name: string, value: string) {
+      state.headers[name] = value;
+    },
     status(code: number) {
       state.status = code;
       return response;
@@ -58,10 +66,10 @@ function createResponse() {
   return { response, state };
 }
 
-function request(action: 'get' | 'submit', answers?: unknown[]) {
+function request(action: 'get' | 'submit', answers?: unknown[], ip?: string) {
   return {
     method: 'POST',
-    headers: {},
+    headers: ip ? { 'x-forwarded-for': ip } : {},
     body: action === 'get'
       ? { action, token: 'test-token' }
       : { action, token: 'test-token', answers },
@@ -161,4 +169,32 @@ describe('client-answer API', () => {
       expectError(revoked.state, 410, 'LINK_REVOKED');
     },
   );
+
+  it('rate-limits submit to 10 requests per minute per IP', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      setActiveLink();
+      const { response, state } = createResponse();
+      await handler(request('submit', [{ questionId: 'q1', optionId: 'yes' }], '198.51.100.1'), response);
+      expect(state.status).toBe(200);
+    }
+
+    setActiveLink();
+    const limited = createResponse();
+    await handler(request('submit', [{ questionId: 'q1', optionId: 'yes' }], '198.51.100.1'), limited.response);
+    expectError(limited.state, 429, 'RATE_LIMITED');
+    expect(Number(limited.state.headers['Retry-After'])).toBeGreaterThan(0);
+  });
+
+  it('rate-limits get to 60 requests per minute per IP', async () => {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const { response, state } = createResponse();
+      await handler(request('get', undefined, '198.51.100.2'), response);
+      expect(state.status).toBe(200);
+    }
+
+    const limited = createResponse();
+    await handler(request('get', undefined, '198.51.100.2'), limited.response);
+    expectError(limited.state, 429, 'RATE_LIMITED');
+    expect(Number(limited.state.headers['Retry-After'])).toBeGreaterThan(0);
+  });
 });

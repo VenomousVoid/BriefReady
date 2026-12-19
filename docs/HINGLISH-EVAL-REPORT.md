@@ -1,6 +1,6 @@
 # Hinglish support: evaluation report
 
-Run on 17 December 2026. Extraction model: `gemini-3.1-flash-lite`, called through the real `api/extract` handler. One run of each script.
+Run on 17 December 2026. Extraction model: `gemini-3.1-flash-lite`, called through the real `api/extract` handler. One run of each script. Offline masking was re-verified on 19 December 2026 with `npm run eval:hinglish:mask` and matched the exact counts below.
 
 ## Summary
 
@@ -15,10 +15,10 @@ Run on 17 December 2026. Extraction model: `gemini-3.1-flash-lite`, called throu
 
 ## Test set
 
-- 30 synthetic messages in `eval/hinglish/`: 15 romanized Hinglish, 8 Devanagari, 7 mixed (English with Hinglish, or Devanagari with Latin).
-- Expected names (26), phones and emails (22), items, vague terms and dates are written beside each message. A script checked that every expected value appears verbatim in its message, so labelling typos cannot show up as false misses.
+- 30 synthetic messages in `eval/hinglish/seed-messages.json`: 15 romanized Hinglish, 8 Devanagari, 7 mixed (English with Hinglish, or Devanagari with Latin).
+- Expected names (26), phones and emails (22), items, vague terms, and dates are written beside each message.
 - Messages 01 to 06 were used while building the feature. Messages 07 to 30 were written afterwards and are meant to be harder.
-- Messages are made up for testing and have not been compared with real freelancer chats.
+- Messages are synthetic test cases and have not been compared with real freelancer chats.
 
 Deliberate traps in the set (they exist to measure over-masking and wrong parsing):
 
@@ -35,23 +35,33 @@ Deliberate traps in the set (they exist to measure over-masking and wrong parsin
 | 18 | "ek page" and a list of many pages contradict each other |
 | 19 | A greeting-style message with no real requirement |
 
+## Failed and over-masked masking cases (re-verified 19 Dec 2026)
+
+| Mode | Result | Case ID | Script | Value | Reason / note |
+| --- | --- | --- | --- | --- | --- |
+| Rules only | Matched (2/26) | `hinglish-03`, `hinglish-23` | mixed | `Sneha`, `Sharma` | Only 2 of 26 expected names caught without name list or cues |
+| Rules + name list + cues | Missed (1/26) | `hinglish-06` | mixed | `Vikram Malhotra` | `"Hello team, Vikram Malhotra here."` — not matched by cues or name list |
+| Rules + name list + cues | Over-masked | `hinglish-27` | mixed | `jahan` | `reason: "common name list"` (`"website chahiye jahan class schedule dikhe"`) |
+| Rules + name list + cues | Over-masked | `hinglish-30` | devanagari | `श्रीमान` | `reason: "matched cue: जी"` (`"श्रीमान जी, मेरा नाम कृष्णमूर्ति अय्यर है।"`) |
+
 ## How it was measured
 
-**Masking** (`npm run eval:hinglish:mask`): runs only the in-browser masking engine, no network. Name recall counts how many expected names were hidden. Phone and email recall works the same way. "Over-masked words" counts hidden words that were not in the expected lists. Two modes are compared: rules only, and rules plus the name list and Hinglish name cues.
+**Masking** (`npm run eval:hinglish:mask`): runs only the in-browser masking engine, no network. Name recall counts how many expected names were hidden. Phone and email recall works the same way. "Over-masked words" counts hidden words that were not in the expected lists. Two modes are compared: rules only (`enableCues: false, enableGazetteer: false`), and rules plus the 1,500-entry name list and Hinglish name cues (`enableCues: true, enableGazetteer: true`).
 
 **Extraction** (`npm run eval:hinglish:extract`): sends each masked message through the real extraction handler and counts how many returned quotes pass the verifier (the quote must exist in the masked text after Unicode normalisation). Needs `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`, or `EVAL_API_URL`.
 
-## What these numbers do and do not show
+## Known limitations
 
-- Quote verification at 100% means every quote the model returned really exists in the message, in the original language and script, and nothing was translated or invented. It does not prove the model found every requirement, or put each item in the right category. Item recall was not measured.
-- Messages 19 and 20 contain no real requirement. The model still returned 2 and 1 items for them. Their quotes are genuine, but whether those items are shown as Unclear or Missing has not been reviewed yet (see open checks).
-- Name masking is rule-based. It will miss names that are not on the starter list and have no cue, and it can hide ordinary words that look like cues. One name was missed and two words were over-masked in this run.
-- 26 names and 30 messages is a small sample, so percentages should be read together with the counts.
-- Extraction is not deterministic, so another run can differ slightly.
+- Quote verification at 100% proves returned quotes exist verbatim in the message in the original language and script. It does **not** prove the model found every requirement or placed each item in the right category; item recall and classification accuracy were not measured.
+- Messages `hinglish-19` and `hinglish-20` contain no real requirement, yet the model returned 2 and 1 items respectively. Their raw item labels (`Unclear` / `Missing` vs `Confirmed`) were not saved in the repo, so whether they are correctly suppressed or flagged remains unreviewed.
+- Name masking is rule-based: in the 30-message run it missed 1 name (`Vikram Malhotra` in `hinglish-06`) and over-masked 2 words (`jahan` in `hinglish-27`, `श्रीमान` in `hinglish-30`).
+- 26 names, 22 contact values, and 30 synthetic messages is a small sample, so percentages should always be read alongside counts.
+- Extraction is non-deterministic, so repeat runs can vary slightly.
+- Per-message extraction output (individual item labels/categories) is not stored in the repository; only the summary table below is preserved.
 
 ## Reproduce
 
-```
+```bash
 npm install
 npm run eval:hinglish:mask
 npm run eval:hinglish:extract   # needs GEMINI_API_KEY and GEMINI_MODEL in .env

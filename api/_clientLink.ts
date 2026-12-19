@@ -26,3 +26,44 @@ export function getServiceClient(): SupabaseClient {
     },
   });
 }
+
+export const MINUTE_WINDOW_MS = 60_000;
+
+export interface RateEntry {
+  count: number;
+  resetAt: number;
+}
+
+export interface RateLimitRequest {
+  headers: Record<string, string | string[] | undefined>;
+}
+
+export function getClientKey(request: RateLimitRequest): string {
+  const forwarded = request.headers['x-forwarded-for'];
+  const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]?.trim();
+  return ip || request.headers['x-real-ip']?.toString() || 'unknown';
+}
+
+export function checkRateLimit(
+  store: Map<string, RateEntry>,
+  request: RateLimitRequest,
+  limit: number,
+  now: number,
+  windowMs = MINUTE_WINDOW_MS,
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const key = getClientKey(request);
+  let entry = store.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + windowMs };
+    store.set(key, entry);
+  }
+  if (entry.count >= limit) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
+  }
+  entry.count += 1;
+  return { allowed: true };
+}
+

@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { ClientAnswerSchema } from '../src/types/contracts.js';
-import { getServiceClient, hashToken } from './_clientLink.js';
+import { getServiceClient, hashToken, checkRateLimit, type RateEntry } from './_clientLink.js';
 
 const MAX_ANSWERS = 50;
 const MAX_BODY_SIZE = 10 * 1024; // ~10 KB
+const SUBMIT_PER_MINUTE_LIMIT = 10;
+const GET_PER_MINUTE_LIMIT = 60;
+
+const clientAnswerSubmitRateLimit = new Map<string, RateEntry>();
+const clientAnswerGetRateLimit = new Map<string, RateEntry>();
 
 function maskDefensiveFreeText(value: string): string {
   return value
@@ -76,6 +81,14 @@ export default async function handler(request: ApiRequest, response: ApiResponse
   }
 
   const action = parsedAction.data;
+  const rateStatus = action.action === 'submit'
+    ? checkRateLimit(clientAnswerSubmitRateLimit, request, SUBMIT_PER_MINUTE_LIMIT, Date.now())
+    : checkRateLimit(clientAnswerGetRateLimit, request, GET_PER_MINUTE_LIMIT, Date.now());
+  if (!rateStatus.allowed) {
+    response.setHeader('Retry-After', String(rateStatus.retryAfterSeconds));
+    return errorResponse(response, 429, 'RATE_LIMITED');
+  }
+
   const supabase = getServiceClient();
 
   try {

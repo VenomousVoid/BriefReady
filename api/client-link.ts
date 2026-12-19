@@ -1,45 +1,22 @@
 import { z } from 'zod';
 import { ShareQuestionSchema } from '../src/types/contracts.js';
-import { getServiceClient, newToken, hashToken, LINK_TTL_MS } from './_clientLink.js';
+import {
+  getServiceClient,
+  newToken,
+  hashToken,
+  LINK_TTL_MS,
+  checkRateLimit,
+  type RateEntry,
+} from './_clientLink.js';
 
 const MAX_QUESTIONS = 50;
 const MAX_QUESTION_TEXT_LENGTH = 500;
 const MAX_OPTION_LABEL_LENGTH = 200;
 const MAX_OPTIONS_PER_QUESTION = 20;
 const MAX_BODY_SIZE = 20 * 1024;
-const MINUTE_WINDOW_MS = 60_000;
 const PER_MINUTE_LIMIT = 5;
 
-interface RateEntry {
-  count: number;
-  resetAt: number;
-}
-
 const clientLinkMinuteRateLimit = new Map<string, RateEntry>();
-
-function getClientKey(request: ApiRequest): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  const ip = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]?.trim();
-  return ip || request.headers['x-real-ip']?.toString() || 'unknown';
-}
-
-function checkClientLinkRateLimit(request: ApiRequest, now: number):
-  { allowed: true } | { allowed: false; retryAfterSeconds: number } {
-  const key = getClientKey(request);
-  let entry = clientLinkMinuteRateLimit.get(key);
-  if (!entry || entry.resetAt <= now) {
-    entry = { count: 0, resetAt: now + MINUTE_WINDOW_MS };
-    clientLinkMinuteRateLimit.set(key, entry);
-  }
-  if (entry.count >= PER_MINUTE_LIMIT) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
-    };
-  }
-  entry.count += 1;
-  return { allowed: true };
-}
 
 function estimateBodySize(body: unknown): number {
   try {
@@ -166,7 +143,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
 
   const rateStatus = parsedAction.data.action === 'status'
     ? { allowed: true as const }
-    : checkClientLinkRateLimit(request, Date.now());
+    : checkRateLimit(clientLinkMinuteRateLimit, request, PER_MINUTE_LIMIT, Date.now());
   if (!rateStatus.allowed) {
     response.setHeader('Retry-After', String(rateStatus.retryAfterSeconds));
     return errorResponse(response, 429, 'RATE_LIMITED');

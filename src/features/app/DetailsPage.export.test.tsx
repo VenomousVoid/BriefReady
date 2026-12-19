@@ -79,6 +79,7 @@ describe('change-request export', () => {
     expect(button).not.toBeNull();
     button?.props.onClick?.();
 
+    expect(triggerHtmlDownloadMock.mock.calls[0]?.[0]).toBe('change-request.html');
     const html = triggerHtmlDownloadMock.mock.calls[0]?.[1] as string;
     expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;&#x2F;script&gt;');
     expect(html).toContain('&quot;&lt;script&gt;alert(&#39;x&#39;)&lt;&#x2F;script&gt;&quot;');

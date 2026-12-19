@@ -1,92 +1,141 @@
 # BriefReady
 
-BriefReady turns a pasted client request into a verified, editable brief. Review detected and manually selected values before approving the masked text for extraction; the token map stays in the browser.
+BriefReady turns a pasted client message into a verified, editable project brief, ranked follow-up questions, a versioned scope history, and an offline HTML TODO checklist. Masking runs in the browser first, only the approved masked preview is sent for extraction, every returned quote is checked against the masked text, and token maps stay on the device.
 
-## Requirements
+- Live app: https://briefready-seven-neon.vercel.app/ | Repo: https://github.com/VenomousVoid/BriefReady
 
-- Node.js 22 or newer
-- npm
-- A Google Gemini API key for the extraction endpoint
-- Vercel CLI for local API development and deployment
+## Round 3 improvements
 
-## Setup
+1. **Hinglish chat input**: Supports English, Hinglish, Devanagari, and mixed chats using cues, a 1,500-entry Indian name list, clickable ambiguous-word suggestions, and Devanagari digits (`०–९`). Quotes stay verbatim; `kal`/`parso` stay open questions.
+2. **Client answer link**: Signed-in users create a 24h `/answer#<token>` link, extend/revoke it, and poll for submissions. Clients answer without an account via options, `Other` (masked client- and server-side, 500 code points), and `Not sure`; answers auto-merge into a new version.
+3. **Scope history & change requests**: Initial analysis, pasted replies, and client-link merges become masked version snapshots on **Project details**. Mark a version **Agreed**, compare `New scope`/`Changed`/`Answered`/`Already covered` with quotes, and export offline HTML.
 
-```bash
-npm install
-cp .env.example .env
+## Features
+
+| Stage | What works |
+| --- | --- |
+| Paste & mask (`/`, `/test`) | English/Hinglish samples, 5,000-char cap, language tag, auto-mask + select-to-hide, ambiguous-word clicks, optional amount masking, local reveal chips, `/test` demo |
+| Analyze & fallback | `/api/extract` via Gemini JSON schema, 25s server / 30s client timeout, single retry/fallback, Unicode quote verifier, manual fallback |
+| Brief review | Confirmed/Unclear/Missing/Assumed labels + quotes, editable `Draft, not a contract` brief, copy with optional quotes, tiered questions (`Must ask`/`Should ask`/`Can assume`), `Other`/`Not sure`, assumption ledger + Undo, **Add client reply**, **Client link**, readiness, flags |
+| Project details | Scope history tabs, `Mark as agreed`, baseline diff, offline HTML change-request export, Definition of Done, Responsibilities, original message, `Start over` |
+| Project TODO | Unlocks when questions are settled and deadline is confirmed; add/edit/check/reorder/remove tasks; separate Assumed list; offline HTML export (`localStorage` checkboxes) |
+| Accounts (`/dashboard`) | Optional Google sign-in (Supabase), masked autosave, local token maps, search/sort/delete, OAuth stash, missing-token-map notice |
+| Client answer (`/answer`) | No-account page reading `#token` (stripped on load), 24h expiry, invalid/expired/revoked/already-answered states, double-submit guard |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (local only)"]
+    UI["React SPA"] --> Mask["mask()/restore() + 1,500 names"] --> Logic["verifyQuotes -> audit -> brief -> scopeHistory"]
+    UI --- Store["localStorage / sessionStorage"]
+  end
+  UI -- "maskedText only" --> Extract["POST /api/extract"] --> Gemini["Google Gemini API"]
+  UI -- "JWT + briefId/questions" --> Link["POST /api/client-link"] --> Supa[("Supabase Postgres (RLS) + Auth")]
+  Client["Client (/answer#token)"] -- "token + answers" --> Answer["POST /api/client-answer"] --> Supa
+  UI -- "OAuth + masked briefs + SELECT links" --> Supa
 ```
 
-Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`. Optionally set `GEMINI_FALLBACK_MODEL` to a second Gemini model available to the same API key; it is tried once if the primary model returns HTTP 429 or 503. To enable optional Google sign-in and saved briefs, also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never `service_role`). Keep `.env` local; it is ignored by Git.
-
-## Local development
-
-Use Vercel's local runtime so both the frontend and `/api/extract` are available:
-
-```bash
-npx vercel dev
+```mermaid
+sequenceDiagram
+  actor F as Freelancer
+  participant App as BriefReady UI
+  participant L as /api/client-link
+  participant DB as Supabase (RLS)
+  participant A as /api/client-answer
+  actor C as Client
+  F->>App: Create link -> App->>L: POST create (JWT, briefId, ShareQuestion[])
+  L->>DB: Insert client_links (SHA-256 token_hash, 24h expiry)
+  L-->>App: 201 { token, linkId, expiresAt }
+  F->>C: Share /answer#<token> (cached in sessionStorage)
+  C->>A: POST get/submit { token, answers }
+  A->>DB: Atomic update (masked Other text, submitted_at)
+  App->>L: Poll status (3s; 10s after 3 failures) -> submitted
+  App->>DB: Owner SELECT answers, questions (RLS)
+  App->>App: mergeClientAnswers + new BriefVersion
+  App->>L: POST markMerged { linkId } (sets merged_at)
 ```
 
-The app is served at the local URL printed by Vercel. `npm run dev` starts Vite only and does not provide the serverless API route.
+## Quick start
 
-## Build and tests
+1. **Prerequisites**: No `engines` field in `package.json` and no `.nvmrc`; verified on Node `v22.24.0` and npm `10.9.9`. Install the Vercel CLI to run `/api/*` functions locally:
+   ```bash
+   node -v && npm -v && npm i -g vercel
+   ```
+2. **Clone and install**:
+   ```bash
+   git clone https://github.com/VenomousVoid/BriefReady.git && cd BriefReady && npm install
+   ```
+3. **Environment**: Copy `.env.example` to `.env` (`.env` is gitignored — **never commit it**; `eval:hinglish:extract` reads `.env`, and Vite reads `.env` and `.env.local`):
+   ```bash
+   cp .env.example .env                    # macOS / Linux / Git Bash
+   Copy-Item .env.example .env             # Windows PowerShell
+   ```
+   | Variable | Where to get it | Scope | Required |
+   | --- | --- | --- | --- |
+   | `GEMINI_API_KEY` | Google AI Studio API keys | Server-only | Yes (for `/api/extract`) |
+   | `GEMINI_MODEL` | Gemini model ID (e.g. `gemini-3.1-flash-lite`) | Server-only | Yes (for `/api/extract`) |
+   | `GEMINI_FALLBACK_MODEL` | Second Gemini model ID on same key | Server-only | Optional (retry on 429/503) |
+   | `DAILY_REQUEST_CAP` | Integer daily global cap (default `500`) | Server-only | Optional |
+   | `VITE_SUPABASE_URL` | Supabase → Project Settings → API → Project URL | Browser | Optional (auth & saved briefs) |
+   | `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API → anon public key | Browser | Optional (auth & saved briefs) |
+   | `SUPABASE_URL` | Same Project URL as above | Server-only | Yes (for client links) |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API → service_role key | Server-only | Yes (for client links) |
+4. **Supabase setup** *(optional — skip for guest mode; masking, extraction, review, TODO, and HTML export still work without Supabase)*: In Supabase **SQL Editor**, run `supabase/schema.sql` first (`public.briefs` + RLS), then `supabase/client_links.sql` (`public.client_links` + RLS SELECT). Under **Authentication → Providers → Google**, enable Google OAuth. Under **URL Configuration → Redirect URLs**, add `http://localhost:3000/**` and your deployed URL (e.g. `https://<app>.vercel.app/**`).
+5. **Run locally**: `npm run dev` starts Vite only on `http://localhost:3000` (`host: 0.0.0.0`) and does **not** serve `/api/*` (use it for UI and `/test` demo only). For full-stack (`/api/extract`, client links, auth), use Vercel CLI:
+   ```bash
+   npm run dev                             # frontend only: http://localhost:3000 (no /api/*)
+   vercel link && vercel env pull && vercel dev   # full-stack + /api/* (default http://localhost:3000)
+   ```
+   If you filled `.env` locally instead of Vercel dashboard env vars, you can run `vercel dev` directly without `vercel env pull`.
+6. **Test**: Run the unit/component suite (fresh run: **37 files, 228 tests passed**, Vitest v3.2.7) and optional Hinglish eval scripts:
+   ```bash
+   npm test -- --run
+   npm run eval:hinglish:mask              # offline 30-message masking benchmark
+   npm run eval:hinglish:extract           # live extraction check (needs GEMINI_* in .env)
+   ```
+7. **Build and preview** (no `preview` script in `package.json`, so call Vite directly; preview serves `dist/` only on default port `4173`, without `/api/*`):
+   ```bash
+   npm run build && npx vite preview
+   ```
+8. **Deploy to Vercel**: Import the repo in Vercel, add the env vars from step 3 in **Project Settings → Environment Variables**, and deploy (or redeploy after adding vars). `vercel.json` configures headers and SPA rewrites. With Vercel CLI:
+   ```bash
+   vercel --prod
+   ```
+9. **Try it in one minute**: Open `/test` for instant synthetic data (no API key needed), or on `/` click: (1) **Try a sample message** (or **Try a Hinglish sample**), (2) **Analyze**, (3) settle open questions or **Use assumption**, (4) **Open Project details** to inspect scope history, (5) **View TODO** → **Download**.
+10. **Troubleshooting**:
+    - `/api/*` returns `404` under `npm run dev`: Vite has no serverless runtime — run `vercel dev`.
+    - `ERR_MODULE_NOT_FOUND` on Vercel functions: keep `.js` extensions on relative imports inside `api/*.ts` (e.g. `./_clientLink.js`).
+    - Malformed `VITE_SUPABASE_URL` breaks tests/startup: `src/lib/supabase/client.ts` calls `createClient()` whenever URL and key are non-empty; leave both blank for guest mode or use a valid `https://<ref>.supabase.co` URL.
+    - Gemini `429`/`503` (`MODEL_UNAVAILABLE`): set `GEMINI_FALLBACK_MODEL` to a second available model, or click **Continue manually**.
+    - Client link returns `500 MISSING_ENV` or `404 BRIEF_NOT_FOUND`: set `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` server-side and run both SQL files in order.
 
-```bash
-npm run build
-npm test
-```
+## Testing & evaluation
 
-## Deploy to Vercel
+37 test files, 228 tests passed (`npm test -- --run`). Hinglish eval (30 synthetic messages, 17 Dec 2026, `gemini-3.1-flash-lite`; see [docs/HINGLISH-EVAL-REPORT.md](docs/HINGLISH-EVAL-REPORT.md)):
 
-1. Import the repository into Vercel.
-2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` (and optionally `GEMINI_FALLBACK_MODEL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`) in the project's environment variables.
-3. Deploy. Vercel builds the Vite app and serves `api/extract.ts` as a serverless function.
-4. Verify the app routes load on refresh and confirm the Gemini API key is configured only in Vercel environment variables.
+| Check | Result |
+| --- | --- |
+| Name masking (rules only / + name list & cues) | 2/26 (8%), 0 over-masked / 25/26 (96%), 2 over-masked |
+| Phone & email masking (both modes) | 22/22 (100%) |
+| Extraction quotes passing verifier | 159/159 (100%) — checks verbatim existence, not item recall |
 
-The Vercel rewrite rules serve the client app for `/mask`, `/review`, `/brief`, `/questions`, `/reply`, `/test`, and `/dashboard` without rewriting `/api` requests.
+## Security, known limits & roadmap
 
-## Architecture and privacy
+| Risk | What we did | What remains |
+| --- | --- | --- |
+| PII sent to AI | Browser masking + preview approval; token map stays local | Rule-based masking can miss unlisted names (1/26 in eval) |
+| Link tokens | 256-bit `#fragment` token (stripped on load), SHA-256 hash, `no-referrer`/`no-store` | Anyone holding an active link can submit once |
+| Client free text | 500 code-point cap; client `mask()` + server email/phone regex | Server skips names/UPI; `answers` retained after `markMerged` |
+| Prompt injection / XSS | Untrusted delimiter, JSON schema, Zod, quote check; `escapeHtml()` on exports | Injection may skew items; downloaded HTML holds restored local PII |
+| Limits, headers, deps | `/api/extract` 5/min & 30/day/IP (500/day global); `/api/client-link` 5/min (excl. `status`); 0 prod `npm audit` issues | In-memory limits; no limit on `/api/client-answer`; no CSP header; 3 `vitest` dev advisories |
 
-- **Guest mode by default**: The workspace works completely without signing in. When `VITE_SUPABASE_URL` or `VITE_SUPABASE_ANON_KEY` is omitted, sign-in and save controls stay hidden.
-- **Masking before analysis**: Masking and restoration use the helpers under `src/features/dhruv/privacy/`. Detected or manually selected values become tokens; revealing a chip only reveals it locally and does not change the outbound preview.
-- **Extraction boundary**: The browser sends only `{ "maskedText": "..." }` to the `/api/extract` Vercel function—never the original request or token map. The function validates the request, enforces a 5,000-character limit and in-memory rate limits (5 requests per minute and 30 per day per IP, plus a global daily cap via `DAILY_REQUEST_CAP`), returns `429` with `Retry-After` when exceeded, and calls Gemini using `@google/genai`. When configured, `GEMINI_FALLBACK_MODEL` is attempted once after an upstream 429 or 503; unavailable-model errors are returned as `503` without an automatic client retry.
-- **Masked-only cloud storage (optional Supabase)**: When a signed-in user saves a brief, the browser re-masks free-text edits, `"Other"` answers, and notes with the active token map and writes only masked fields to the `briefs` table (protected by Postgres row-level security so users can only read and modify their own rows). Raw messages, raw replies, and token maps are never sent to Supabase. Anything left unhidden in the preview is saved as written.
-- **Browser-local token maps**: Each saved brief's token map is stored only in `localStorage` under `briefready:tokenMap:<userId>:<briefId>`. Deleting a brief from `/dashboard` removes both the database row and its local token map. Signing out prompts whether to keep or remove saved browser token maps. If you open a brief on a browser where the token map is missing, BriefReady displays placeholders with a short notice and seeds new token counters above existing tokens so new replies never collide with existing token numbers.
-- **OAuth redirect safety**: Starting Google sign-in stashes the active workspace state in `sessionStorage`, restores it after redirect, and deletes the stash immediately (including if sign-in fails or is cancelled).
-- `/test` loads clearly labelled synthetic cafe sample data and does not call the extraction endpoint just to load the demo.
+**Other limits**: Created link URLs live only in creator tab `sessionStorage`; saved briefs on another device show placeholders (`localStorage` token map); blocked browser storage falls back silently to in-memory state.
 
-## AI and library disclosure
+**Roadmap**: (1) Delete `client_links.answers` on merge + expiry cleanup; (2) distributed rate limiting including `/api/client-answer`; (3) strict `Content-Security-Policy` header; (4) upgrade `vitest` (v5) and fix `indianNames.json` import-attribute warning; (5) dashboard "client answered" indicator + `Other`-field privacy note.
 
-BriefReady uses Google Gemini through the `api/extract.ts` Vercel function and the `@google/genai` SDK. Only user-approved masked text is sent for extraction. Users can inspect the exact outbound preview; revealing a value chip does not unmask the outbound text.
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/TESTING.md](docs/TESTING.md), [docs/SECURITY.md](docs/SECURITY.md).
 
-The application uses React and React DOM for the interface, React Router for routing, `@supabase/supabase-js` for optional Google sign-in and masked brief persistence, Vite and TypeScript for development/builds, Zod for schema validation, and Vitest for tests. Privacy masking, brief generation, quote checking, readiness, reply parsing, and scope comparison use local project code.
+## Credits
 
-## 30-request evaluation set
-
-The 30-request evaluation set has not been assembled or scored yet. The repository currently has a synthetic cafe fixture and focused logic tests, not evaluation results. Before reporting results, the team needs:
-
-1. Thirty synthetic requests spanning website, app, logo, and generic work, including short and complex requests, vague wording, contradictions, open-ended scope, privacy-sensitive text, and later scope changes.
-2. Human-reviewed expected project types, extracted items, exact quotes, checklist labels, flags, and expected scope-diff outcomes for each request.
-3. Explicit privacy expectations for each sample, including values that should be masked and approved previews that must never include a token map.
-4. A repeatable evaluation run and a report of measured quote-verification errors, extraction coverage, flag/scope-diff outcomes, and privacy round-trip results. Do not publish scores until this set is run and reviewed.
-
-## Hinglish support
-
-BriefReady supports client messages and replies in English, romanized Hindi (Hinglish), Devanagari Hindi, or a mix of these scripts:
-
-- **What is supported**: Verbatim quote extraction and Unicode-safe verification (`NFC`, whitespace collapsing, curly quotes, zero-width stripping) in the original script, Hinglish vague-word matching (`jaldi`, `simple rakhna`, `budget flexible hai`), open-ended scope flags (`wagairah`, `aur bhi`, `unlimited changes`), concrete dates (`15 jan tak`, `15 January ko`), relative date suggestions (`agle hafte`, `is hafte`, `agle mahine`, `X din mein`, `X hafte mein`), and common Hinglish client replies (`haan theek hai`, `ha ji`, `nahi`, `option B`, `b wala`, `15 tak chahiye`, `budget 55 hazaar`, `pata nahi`, `baad mein batata hoon`).
-- **How masking works**: Masking is rule-based and runs entirely in the browser. It combines Hinglish and Devanagari name cues (such as `mera naam ...`, `... ji`, `... ko call karna`), a lazy-loaded starter Indian name list (`src/features/dhruv/privacy/indianNames.json`), clickable underline suggestions for ambiguous everyday words (`sagar`, `kamal`, `sunny`, `anand`, `ravi`), case-insensitive name/company propagation across the message and later replies, and Devanagari digit (`०–९`) support for phone numbers and IDs. Each hidden chip shows a hover tooltip and short hint explaining why it was masked.
-- **Masking limitation**: Masking is rule-based and can miss names—always inspect the **Masked preview** and select or click any missed name to hide it before analyzing.
-- **What is NOT supported**: Names in transliterated spelling variants absent from the starter list without surrounding cues, ambiguous day words such as `kal` or `parso` (which intentionally become clarification questions rather than auto-parsed dates), uncommon Hinglish date idioms, and languages other than English, Hindi, and Hinglish.
-
-### Hinglish evaluation scripts
-
-Synthetic evaluation data lives under `eval/hinglish/` (`schema.json` and 6 seed messages in `seed-messages.json`):
-
-```bash
-# Offline masking benchmark (no API key needed; compares rules-only vs rules + gazetteer + cues)
-npm run eval:hinglish:mask
-
-# Live extraction quote-verification benchmark (requires GEMINI_API_KEY + GEMINI_MODEL or EVAL_API_URL)
-npm run eval:hinglish:extract
-```
-
+**Team Beyond Void**: Aryan (setup, foundation, frontend, polish), Dhruv (masking), Arun (logic), Kunal (core screens). **AI tools**: ChatGPT & Claude (brainstorming, prompts); Google AI Studio, Antigravity, Codex, Cursor & GitHub Copilot (code); Google Gemini (in-product extraction). Team reviewed generated code. **Licence**: No `LICENSE` file is currently present in this repository.

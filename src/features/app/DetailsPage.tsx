@@ -7,7 +7,7 @@ import type { ScopeDiffItem } from '../../lib/logic/scopeDiff';
 import type { AuditItem, ExtractResponse, Question } from '../../types';
 import type { BriefVersion } from '../../types/contracts';
 import { compareBriefVersions, deriveVersionActivity } from '../../lib/briefs/scopeHistory';
-import { buildExportFilename, escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
+import { escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
 import { restore } from '../dhruv/privacyAdapter';
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ReplyIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
@@ -102,7 +102,7 @@ export function DetailsPage({
       )
       .join('');
     const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Change request</title><style>body{font:16px/1.5 system-ui;max-width:760px;margin:2rem auto;padding:0 1rem;color:#2f2118}li{margin:1rem 0}blockquote{border-left:3px solid #1f6b45;padding-left:1rem;color:#6b4a32}</style><h1>Scope change request</h1><p>Comparing version ${agreedVersion.versionNumber} (agreed) with version ${selectedVersion.versionNumber}.</p><ul>${body || '<li>No changes to report.</li>'}</ul></html>`;
-    triggerHtmlDownload(buildExportFilename('change-request'), html);
+    triggerHtmlDownload('change-request.html', html);
   }
 
   const projectType = extractResponse?.projectType ?? 'generic';
