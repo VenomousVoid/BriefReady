@@ -7,7 +7,8 @@ describe('AnswerPage', () => {
   it('renders without freelancer navigation, avatar, or login UI', () => {
     const markup = renderToStaticMarkup(createElement(AnswerPage));
 
-    expect(markup).toContain('BriefReady');
+    expect(markup).toContain('<div class="answer-brand">BriefReady</div>');
+    expect(markup).not.toMatch(/<a[^>]*>BriefReady<\/a>/);
     expect(markup).not.toContain('Dashboard');
     expect(markup.toLowerCase()).not.toContain('avatar');
     expect(markup.toLowerCase()).not.toContain('login');

@@ -1549,7 +1549,7 @@ describe('Two-screen UI rendering', () => {
       ),
     );
     expect(headerMarkup).not.toContain('site-logo-mark');
-    expect(headerMarkup).toMatch(/<a[^>]*class="site-brand"[^>]*>BriefReady<\/a>/);
+    expect(headerMarkup).toMatch(/<a[^>]*class="site-brand"[^>]*href="\/"[^>]*>BriefReady<\/a>/);
 
     // ScreenTwo includes Start over confirm dialog, label tooltips, readiness explanation, and merged banner
     const reviewMarkup = renderToStaticMarkup(
@@ -1616,6 +1616,7 @@ describe('Two-screen UI rendering', () => {
       }),
     );
     expect(emptyVersionsDetails).toContain('No versions recorded yet');
+    expect(emptyVersionsDetails).toContain('<span>Start over</span>');
     expect(emptyVersionsDetails).toContain('Client answers were merged into Version 2.');
     expect(emptyVersionsDetails).toContain('Calculated from the share of core checklist items');
 

@@ -24,6 +24,7 @@ import {
 } from '../lib/briefs/briefPayload';
 import { serializeTokenMap } from '../lib/briefs/tokenMapStorage';
 import { hasConfirmedDeadline, type TodoTask } from '../lib/brief/buildPlan';
+import { clearClientLinkMergePending } from '../features/app/clientLinkMerge';
 import { buildQuestions } from '../lib/logic/questions';
 import type { ScopeDiffItem } from '../lib/logic/scopeDiff';
 import type { BriefVersion } from '../types/contracts';
@@ -99,6 +100,8 @@ interface BriefContextValue {
   restoredFromAuthStash: boolean;
   clearRestoredFromAuthStash: () => void;
   resetWorkspace: () => void;
+  requestStartOver: () => void;
+  registerStartOverHandler: (handler: () => void) => () => void;
   loadSavedBrief: (
     brief: SavedBriefRecord,
     localTokenMap: Record<string, string> | null,
@@ -218,6 +221,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     () => (typeof initialStash?.editedBriefAckGenerated === 'string' ? initialStash.editedBriefAckGenerated : null),
   );
   const [requestedView, setRequestedView] = useState<'review' | 'details' | 'todo' | null>(null);
+  const startOverHandlerRef = useRef<(() => void) | null>(null);
 
   // Clear the sessionStorage stash once restored on mount so it never lingers.
   useEffect(() => {
@@ -260,6 +264,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const resetWorkspace = useCallback(() => {
+    clearClientLinkMergePending(activeBriefId);
     setRawTextState('');
     setMaskResult(null);
     setExtractResponse(null);
@@ -291,7 +296,24 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setEditedBriefAckGenerated(null);
     setRequestedView(null);
     setRestoredFromAuthStash(false);
+  }, [activeBriefId]);
+
+  const registerStartOverHandler = useCallback((handler: () => void) => {
+    startOverHandlerRef.current = handler;
+    return () => {
+      if (startOverHandlerRef.current === handler) {
+        startOverHandlerRef.current = null;
+      }
+    };
   }, []);
+
+  const requestStartOver = useCallback(() => {
+    if (startOverHandlerRef.current) {
+      startOverHandlerRef.current();
+    } else {
+      resetWorkspace();
+    }
+  }, [resetWorkspace]);
 
   const prevRemovedVersionRef = useRef(removedValuesVersion);
   useEffect(() => {
@@ -516,6 +538,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       restoredFromAuthStash,
       clearRestoredFromAuthStash,
       resetWorkspace,
+      requestStartOver,
+      registerStartOverHandler,
       loadSavedBrief,
       buildAuthStashSnapshot,
     }),
@@ -554,6 +578,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       restoredFromAuthStash,
       clearRestoredFromAuthStash,
       resetWorkspace,
+      requestStartOver,
+      registerStartOverHandler,
       loadSavedBrief,
       buildAuthStashSnapshot,
     ],

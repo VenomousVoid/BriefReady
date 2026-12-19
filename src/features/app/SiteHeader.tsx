@@ -4,13 +4,25 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBrief } from '../../context/BriefContext';
 import { stashPendingAuthState } from '../../lib/briefs/authStash';
+import { ConfirmDialog } from './ConfirmDialog';
 import { DashboardIcon, LogInIcon, LogOutIcon, XIcon } from './Icons';
 import { SignOutDialog } from './SignOutDialog';
+
+export function handleBrandNavigation(
+  event: Pick<ReactMouseEvent<HTMLAnchorElement>, 'preventDefault'>,
+  hasAnalysis: boolean,
+  openConfirmation: () => void,
+): void {
+  if (!hasAnalysis) return;
+  event.preventDefault();
+  openConfirmation();
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -34,8 +46,9 @@ export function SiteHeader({ defaultMenuOpen = false }: { defaultMenuOpen?: bool
     closeSignOutPrompt,
     confirmSignOut,
   } = useAuth();
-  const { buildAuthStashSnapshot } = useBrief();
+  const { buildAuthStashSnapshot, extractResponse, requestStartOver } = useBrief();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const avatarButtonRef = useRef<HTMLButtonElement>(null);
   const logOutMenuItemRef = useRef<HTMLButtonElement>(null);
@@ -45,10 +58,21 @@ export function SiteHeader({ defaultMenuOpen = false }: { defaultMenuOpen?: bool
   const [avatarFailedForUrl, setAvatarFailedForUrl] = useState<string | null>(null);
   const [clickOpen, setClickOpen] = useState(defaultMenuOpen);
   const [hoverOpen, setHoverOpen] = useState(false);
+  const [startOverConfirmOpen, setStartOverConfirmOpen] = useState(false);
 
   const menuOpen = clickOpen || hoverOpen;
   const onDashboard = location.pathname === '/dashboard';
   const showAvatar = Boolean(user?.avatarUrl && avatarFailedForUrl !== user.avatarUrl);
+
+  function handleBrandClick(event: ReactMouseEvent<HTMLAnchorElement>) {
+    handleBrandNavigation(event, Boolean(extractResponse), () => setStartOverConfirmOpen(true));
+  }
+
+  function confirmStartOver() {
+    setStartOverConfirmOpen(false);
+    requestStartOver();
+    navigate('/');
+  }
 
   useEffect(() => {
     return () => {
@@ -147,7 +171,7 @@ export function SiteHeader({ defaultMenuOpen = false }: { defaultMenuOpen?: bool
   return (
     <>
       <header className="site-header">
-        <Link className="site-brand" to="/">
+        <Link className="site-brand" onClick={handleBrandClick} to="/">
           BriefReady
         </Link>
 
@@ -231,6 +255,18 @@ export function SiteHeader({ defaultMenuOpen = false }: { defaultMenuOpen?: bool
           )}
         </div>
       </header>
+
+      {extractResponse && (
+        <ConfirmDialog
+          confirmLabel="Start over"
+          description="This clears the current review and any unsaved draft answers. Your saved briefs stay in your Dashboard."
+          destructive
+          onCancel={() => setStartOverConfirmOpen(false)}
+          onConfirm={confirmStartOver}
+          open={startOverConfirmOpen}
+          title="Start over?"
+        />
+      )}
 
       {authError && (
         <div className="auth-banner-wrap">

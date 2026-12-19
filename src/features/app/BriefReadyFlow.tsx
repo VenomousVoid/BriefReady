@@ -137,6 +137,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     restoredFromAuthStash,
     clearRestoredFromAuthStash,
     resetWorkspace,
+    registerStartOverHandler,
     buildAuthStashSnapshot,
   } = useBrief();
   const { isConfigured: authConfigured, user, authBusy, signInWithGoogle } = useAuth();
@@ -193,6 +194,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const lastSavedFingerprintRef = useRef<string | null>(null);
   const lastLoadedBriefIdRef = useRef<string | null>(loadedFromCloud ? activeBriefId : null);
   const latestSaveFnRef = useRef<() => Promise<void>>(async () => {});
+  const startOverActionRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     activeBriefIdRef.current = activeBriefId;
@@ -1441,11 +1443,18 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setActiveView('review');
     setReopenedFromReply(false);
     setMergedBannerMessage('');
+    setMergeState((current) => ({ ...current, running: false }));
     setDismissedTodoSourceIds([]);
     if (sampleData) {
       navigate('/');
     }
   }
+
+  startOverActionRef.current = startOver;
+  useEffect(
+    () => registerStartOverHandler(() => startOverActionRef.current()),
+    [registerStartOverHandler],
+  );
 
   return (
     <div className="app-shell">
@@ -1531,6 +1540,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             briefId={activeBriefId}
             mergedBannerMessage={mergedBannerMessage}
             onMarkAgreed={markVersionAgreed}
+            onStartOver={startOver}
             onOpenReply={openReplyPopup}
             onViewTodo={() => setActiveView('todo')}
             onUndoAssumption={undoAssumption}

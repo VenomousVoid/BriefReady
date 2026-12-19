@@ -9,8 +9,9 @@ import type { BriefVersion } from '../../types/contracts';
 import { compareBriefVersions, deriveVersionActivity } from '../../lib/briefs/scopeHistory';
 import { buildExportFilename, escapeHtml, triggerHtmlDownload } from '../../lib/brief/exportTodoHtml';
 import { restore } from '../dhruv/privacyAdapter';
-import { ArrowRightIcon, CheckIcon, ReplyIcon, UndoIcon } from './Icons';
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ReplyIcon, UndoIcon } from './Icons';
 import { OriginalRequest } from './ScreenTwo';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Tooltip } from './Tooltip';
 
 interface DetailsPageProps {
@@ -27,6 +28,7 @@ interface DetailsPageProps {
   briefId?: string | null;
   mergedBannerMessage?: string;
   onMarkAgreed?: (versionId: string) => void;
+  onStartOver?: () => void;
   onOpenReply?: () => void;
   onViewTodo: () => void;
   onUndoAssumption?: (itemId: string) => void;
@@ -57,11 +59,13 @@ export function DetailsPage({
   versions: versionsProp = [],
   mergedBannerMessage = '',
   onMarkAgreed,
+  onStartOver,
   onOpenReply,
   onViewTodo,
   onUndoAssumption,
 }: DetailsPageProps) {
   const versions = versionsProp;
+  const [startOverConfirmOpen, setStartOverConfirmOpen] = useState(false);
   const [selectedVersionId, setSelectedVersionId] = useState('');
   const latestVersion = versions[versions.length - 1];
   const selectedVersion =
@@ -114,6 +118,17 @@ export function DetailsPage({
 
   return (
     <div className="details-page">
+      <div className="screen-top-nav-row">
+        <button
+          className="btn-subtle"
+          onClick={() => setStartOverConfirmOpen(true)}
+          type="button"
+        >
+          <ArrowLeftIcon />
+          <span>Start over</span>
+        </button>
+      </div>
+
       <div className="screen-header-row">
         <div>
           <h1 className="page-title">Project details</h1>
@@ -389,6 +404,19 @@ export function DetailsPage({
           <ArrowRightIcon />
         </button>
       </div>
+
+      <ConfirmDialog
+        confirmLabel="Start over"
+        description="This clears the current review and any unsaved draft answers. Your saved briefs stay in your Dashboard."
+        destructive
+        onCancel={() => setStartOverConfirmOpen(false)}
+        onConfirm={() => {
+          setStartOverConfirmOpen(false);
+          onStartOver?.();
+        }}
+        open={startOverConfirmOpen}
+        title="Start over?"
+      />
     </div>
   );
 }
