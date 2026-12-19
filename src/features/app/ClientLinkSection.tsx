@@ -6,6 +6,11 @@ import { buildShareQuestions } from '../../lib/brief/shareQuestions';
 import type { AuditItem, Question } from '../../types';
 import type { ClientAnswer, ShareQuestion } from '../../types/contracts';
 import {
+  createClientLinkPoller,
+  getClientLinkPollOutcome,
+  type ClientLinkPollOutcome,
+} from './clientLinkPolling';
+import {
   CheckIcon,
   CopyIcon,
   LinkIcon,
@@ -76,6 +81,7 @@ export interface UseClientLinkOptions {
     answers: ClientAnswer[],
     storedQuestions: ShareQuestion[],
   ) => Promise<void>;
+  onLinkFinished?: (linkId: string) => void;
 }
 
 export function formatActiveUntil(expiresAt: string): string {
@@ -121,6 +127,7 @@ export function useClientLink({
   questions,
   auditItems,
   onMergeAnswers,
+  onLinkFinished,
 }: UseClientLinkOptions) {
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
@@ -131,6 +138,12 @@ export function useClientLink({
   const [savedLinkUrl, setSavedLinkUrl] = useState<string | null>(() => loadSavedLinkUrl(briefId));
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightActionRef = useRef(false);
+  const pollerRef = useRef<ReturnType<typeof createClientLinkPoller> | null>(null);
+  const mergedLinkIdsRef = useRef(new Set<string>());
+  const onMergeAnswersRef = useRef(onMergeAnswers);
+  const onLinkFinishedRef = useRef(onLinkFinished);
+  onMergeAnswersRef.current = onMergeAnswers;
+  onLinkFinishedRef.current = onLinkFinished;
 
   const openQuestions = getOpenQuestions(questions, auditItems);
 
@@ -164,10 +177,8 @@ export function useClientLink({
     };
   }, [user]);
 
-  const checkLinkStatus = useCallback(async () => {
-    if (!briefId || !sessionToken) return;
-
-    setState({ type: 'checking' });
+  const requestLinkStatus = useCallback(async (): Promise<ClientLinkPollOutcome> => {
+    if (!briefId || !sessionToken) return 'none';
     try {
       const response = await fetch('/api/client-link', {
         method: 'POST',
@@ -179,11 +190,13 @@ export function useClientLink({
       });
 
       if (!response.ok) {
+        const outcome = getClientLinkPollOutcome(response.status);
+        if (response.status === 429) return outcome;
         setState({
           type: 'error',
           message: 'Couldn\'t check link status',
         });
-        return;
+        return outcome;
       }
 
       const data = (await response.json()) as {
@@ -191,49 +204,37 @@ export function useClientLink({
         linkId?: string;
         expiresAt?: string;
       };
+      const outcome = getClientLinkPollOutcome(response.status, data);
+      const linkId = data.linkId;
 
-      if (!data.state || !data.linkId) {
+      if (outcome === 'none' || !linkId) {
         setState({ type: 'idle' });
-        return;
+        return 'none';
       }
 
-      switch (data.state) {
-        case 'active':
-          setState({ type: 'active', linkId: data.linkId, expiresAt: data.expiresAt ?? '' });
-          break;
-        case 'expired':
-          setState({ type: 'expired', linkId: data.linkId });
-          break;
-        case 'revoked':
-          setState({ type: 'revoked', linkId: data.linkId });
-          break;
-        case 'submitted':
-          setState({ type: 'submitted', linkId: data.linkId, expiresAt: data.expiresAt ?? '' });
-          break;
-        case 'merged':
-          setState({ type: 'merged', linkId: data.linkId });
-          break;
-        default:
-          setState({ type: 'idle' });
+      if (outcome === 'active') {
+        setState({ type: 'active', linkId, expiresAt: data.expiresAt ?? '' });
+        return outcome;
       }
+      if (typeof outcome === 'object') {
+        setState({ type: 'submitted', linkId: outcome.linkId, expiresAt: data.expiresAt ?? '' });
+        return outcome;
+      }
+
+      if (data.state === 'expired') setState({ type: 'expired', linkId });
+      else if (data.state === 'revoked') setState({ type: 'revoked', linkId });
+      else setState({ type: 'merged', linkId });
+      onLinkFinishedRef.current?.(linkId);
+      return 'terminal';
     } catch (error) {
       console.error('Link status check failed:', error);
       setState({
         type: 'error',
         message: 'Couldn\'t check link status',
       });
+      return 'failed';
     }
   }, [briefId, sessionToken]);
-
-  useEffect(() => {
-    if (!user || !briefId || !sessionToken) {
-      if (!user || !briefId) {
-        setState((current) => (current.type === 'created' ? current : { type: 'idle' }));
-      }
-      return;
-    }
-    void checkLinkStatus();
-  }, [briefId, user, sessionToken, checkLinkStatus]);
 
   async function revokeLink(linkId: string): Promise<boolean> {
     if (!sessionToken || inFlightActionRef.current) return false;
@@ -341,6 +342,7 @@ export function useClientLink({
         linkId: data.linkId,
         expiresAt: data.expiresAt,
       });
+      pollerRef.current?.resume();
       showToast('Client link created — copy and send it now');
     } catch (error) {
       console.error('Link creation failed:', error);
@@ -382,9 +384,18 @@ export function useClientLink({
     }
   }
 
-  async function mergeAnswers(linkId: string) {
-    if (!supabase || !user || !onMergeAnswers || inFlightActionRef.current) return;
-
+  const mergeAnswers = useCallback(async (linkId: string) => {
+    if (mergedLinkIdsRef.current.has(linkId)) {
+      setState({ type: 'merged', linkId });
+      onLinkFinishedRef.current?.(linkId);
+      return;
+    }
+    if (!supabase || !user || inFlightActionRef.current) return;
+    const mergeCallback = onMergeAnswersRef.current;
+    if (!mergeCallback) {
+      setState({ type: 'error', message: 'Could not merge answers. Please try again.' });
+      return;
+    }
     inFlightActionRef.current = true;
     setOperating('merge');
     try {
@@ -402,9 +413,11 @@ export function useClientLink({
       const clientAnswers = link.answers as ClientAnswer[];
       const storedQuestions = link.questions as ShareQuestion[];
 
-      await onMergeAnswers(linkId, clientAnswers, storedQuestions);
+      await mergeCallback(linkId, clientAnswers, storedQuestions);
 
+      mergedLinkIdsRef.current.add(linkId);
       setState({ type: 'merged', linkId });
+      onLinkFinishedRef.current?.(linkId);
     } catch (error) {
       console.error('Answer merge failed:', error);
       setState({ type: 'error', message: 'Could not merge answers. Please try again.' });
@@ -412,7 +425,38 @@ export function useClientLink({
       inFlightActionRef.current = false;
       setOperating(null);
     }
-  }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !briefId || !sessionToken) {
+      if (!user || !briefId) {
+        setState((current) => (current.type === 'created' ? current : { type: 'idle' }));
+      }
+      return;
+    }
+
+    const poller = createClientLinkPoller(
+      requestLinkStatus,
+      (linkId) => void mergeAnswers(linkId),
+      () => document.visibilityState === 'visible',
+    );
+    pollerRef.current = poller;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') poller.resume();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (document.visibilityState === 'visible') poller.start();
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      poller.stop();
+      if (pollerRef.current === poller) pollerRef.current = null;
+    };
+  }, [briefId, user, sessionToken, requestLinkStatus, mergeAnswers]);
+
+  const checkLinkStatus = useCallback(() => {
+    pollerRef.current?.resume();
+  }, []);
 
   async function copyLink(token?: string) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';

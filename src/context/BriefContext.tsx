@@ -78,6 +78,8 @@ interface BriefContextValue {
   setIncludeQuotesWhenCopying: Dispatch<SetStateAction<boolean>>;
   activeBriefId: string | null;
   setActiveBriefId: Dispatch<SetStateAction<string | null>>;
+  briefContentLoaded: boolean;
+  setBriefContentLoaded: Dispatch<SetStateAction<boolean>>;
   loadedFromCloud: boolean;
   setLoadedFromCloud: Dispatch<SetStateAction<boolean>>;
   missingTokenMap: boolean;
@@ -174,6 +176,13 @@ export function BriefProvider({ children }: { children: ReactNode }) {
   const [activeBriefId, setActiveBriefId] = useState<string | null>(
     () => initialStash?.activeBriefId ?? null,
   );
+  const [briefContentLoaded, setBriefContentLoaded] = useState(
+    () => Boolean(
+      initialStash?.extractResponse &&
+      Array.isArray(initialStash.questions) &&
+      Array.isArray(initialStash.versions),
+    ),
+  );
   const [loadedFromCloud, setLoadedFromCloud] = useState(() => Boolean(initialStash?.activeBriefId));
   const [missingTokenMap, setMissingTokenMap] = useState(
     () => initialStash?.missingTokenMap ?? false,
@@ -222,19 +231,21 @@ export function BriefProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (user || loadedFromCloud || extractResponse || auditItems.length || !versions.length) return;
     const latest = versions[versions.length - 1];
-    const items = latest.items;
-    setAuditItems(items.map(versionItemToAuditItem));
+    const restoredItems = latest.items.map(versionItemToAuditItem);
+    setAuditItems(restoredItems);
     setExtractResponse({
       projectType: 'generic',
-      items: items.map((item) => ({
+      items: latest.items.map((item) => ({
         id: item.id,
         category: item.category,
         field: item.id.startsWith('field:') ? item.id.slice(6) : 'other',
         text: item.text,
-        quote: item.quote,
+        quote: item.quote ?? '',
         unclear: item.label === 'Unclear' || item.label === 'Missing',
       })),
     });
+    setQuestions(buildQuestions(restoredItems));
+    setBriefContentLoaded(true);
   }, [user, loadedFromCloud, extractResponse, auditItems.length, versions]);
 
   const prevUserIdRef = useRef<string | null>(user?.id ?? null);
@@ -256,6 +267,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setVersions([]);
     clearActiveGuestBriefVersions();
     setQuestions([]);
+    setBriefContentLoaded(false);
     setMaskAmounts(false);
     setCustomValues([]);
     setManualNotes('');
@@ -296,6 +308,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
     setExtractResponse(null);
     setAuditItems([]);
     setQuestions([]);
+    setBriefContentLoaded(false);
     setTodoTasks(null);
     setDismissedTodoSourceIds([]);
     setEditedBrief(null);
@@ -353,6 +366,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setAuditItems(loadedAuditItems);
       setVersions(validateBriefVersions(brief.versions));
       setQuestions(loadedQuestions);
+      setBriefContentLoaded(true);
       setAgreedItems(brief.agreed_items);
       setScopeChanges(brief.scope_changes);
       setItemChanges(brief.item_changes);
@@ -481,6 +495,8 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       setIncludeQuotesWhenCopying,
       activeBriefId,
       setActiveBriefId,
+      briefContentLoaded,
+      setBriefContentLoaded,
       loadedFromCloud,
       setLoadedFromCloud,
       missingTokenMap,
@@ -525,6 +541,7 @@ export function BriefProvider({ children }: { children: ReactNode }) {
       otherDrafts,
       includeQuotesWhenCopying,
       activeBriefId,
+      briefContentLoaded,
       loadedFromCloud,
       missingTokenMap,
       existingTokensFloor,

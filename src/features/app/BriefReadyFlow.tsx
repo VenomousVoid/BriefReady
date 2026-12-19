@@ -57,6 +57,13 @@ import {
 import type { AuditItem, MaskResult, Question } from '../../types';
 import type { ClientAnswer, ShareQuestion } from '../../types/contracts';
 import { buildClientMessage, computeItemChanges } from './clientMessage';
+import { shouldShowDetails } from './flowRouting';
+import {
+  appendClientLinkVersion,
+  clearClientLinkMergePending,
+  isClientLinkMergePending,
+  markClientLinkMergePending,
+} from './clientLinkMerge';
 import { DetailsPage } from './DetailsPage';
 import { ReplyDialog } from './ReplyDialog';
 import { ScreenOne } from './ScreenOne';
@@ -109,6 +116,8 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setIncludeQuotesWhenCopying,
     activeBriefId,
     setActiveBriefId,
+    briefContentLoaded,
+    setBriefContentLoaded,
     loadedFromCloud,
     setLoadedFromCloud,
     missingTokenMap,
@@ -140,6 +149,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   const [activeView, setActiveView] = useState<'review' | 'details' | 'todo'>('review');
   const [reopenedFromReply, setReopenedFromReply] = useState(false);
   const [mergedBannerMessage, setMergedBannerMessage] = useState('');
+  const [mergeState, setMergeState] = useState({ running: false });
   const [gazetteerLoaded, setGazetteerLoaded] = useState(() => isGazetteerLoaded());
 
   const [requestLoading, setRequestLoading] = useState(false);
@@ -247,6 +257,15 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     () => getPendingQuestions(questions, auditItems),
     [questions, auditItems],
   );
+  const mergeInProgress = mergeState.running || isClientLinkMergePending(activeBriefId);
+  const detailsReady = shouldShowDetails({
+    hasAnalysis,
+    questionsLoaded: briefContentLoaded,
+    questionCount: questions.length,
+    pendingQuestionCount: pendingQuestions.length,
+    briefComplete: ready.total > 0 && ready.blockers.length === 0,
+    mergeInProgress,
+  });
   const visibleAuditItems = useMemo(
     () => auditItems.map((item) => ({
       ...item,
@@ -294,21 +313,31 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
   }, [rawText, extractResponse, visibleAuditItems, tokenMap]);
 
   useEffect(() => {
-    if (!requestedView || !hasAnalysis) return;
+    if (!requestedView || !hasAnalysis || !briefContentLoaded || mergeInProgress) return;
     if (pendingQuestions.length > 0) {
       setActiveView('review');
-    } else if (requestedView === 'review') {
+    } else if (detailsReady && requestedView === 'review') {
       setActiveView('details');
-    } else {
+    } else if (detailsReady) {
       setActiveView(requestedView);
+    } else {
+      setActiveView('review');
     }
     clearRequestedView();
-  }, [requestedView, hasAnalysis, pendingQuestions.length, clearRequestedView]);
+  }, [
+    requestedView,
+    hasAnalysis,
+    briefContentLoaded,
+    mergeInProgress,
+    pendingQuestions.length,
+    detailsReady,
+    clearRequestedView,
+  ]);
 
   // Flow rule: once all questions are settled, automatically show Details and leave Brief review.
   useEffect(() => {
-    if (!hasAnalysis) return;
-    if (pendingQuestions.length === 0) {
+    if (!hasAnalysis || !briefContentLoaded || mergeInProgress) return;
+    if (detailsReady) {
       setReopenedFromReply(false);
       if (activeView === 'review') {
         setActiveView('details');
@@ -316,7 +345,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     } else if (activeView !== 'review') {
       setActiveView('review');
     }
-  }, [hasAnalysis, pendingQuestions.length, activeView]);
+  }, [hasAnalysis, briefContentLoaded, mergeInProgress, detailsReady, activeView]);
 
   useEffect(() => {
     if (gazetteerLoaded) return;
@@ -367,6 +396,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAuditItems(sampleItems);
     setVersions([createBriefVersion('sample-brief', sampleItems, sampleResponse, 1, 'initial')]);
     setQuestions(sampleQuestions);
+    setBriefContentLoaded(true);
     setAgreedItems(sampleItems);
     setScopeChanges([]);
     setItemChanges({});
@@ -417,6 +447,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setRawTextValue,
     setMaskResult,
     setExtractResponse,
+    setBriefContentLoaded,
     setAuditItems,
     setQuestions,
     setAgreedItems,
@@ -554,6 +585,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAuditItems([]);
     setVersions([]);
     setQuestions([]);
+    setBriefContentLoaded(false);
     setManualFallback(false);
     setItemChanges({});
     setMissingTokenMap(false);
@@ -585,6 +617,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
       setAuditItems(result.auditItems);
       setVersions([createBriefVersion(crypto.randomUUID(), result.auditItems, result.extractResponse, 1, 'initial')]);
       setQuestions(result.questions);
+      setBriefContentLoaded(true);
       setAgreedItems(result.auditItems);
       setScopeChanges([]);
       setRequestStatus('idle');
@@ -620,6 +653,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     setAuditItems(items);
     setVersions([createBriefVersion(crypto.randomUUID(), items, { projectType: 'generic', items: [] }, 1, 'initial')]);
     setQuestions(buildQuestions(items));
+    setBriefContentLoaded(true);
     setAgreedItems(items);
     setScopeChanges([]);
     setItemChanges({});
@@ -667,12 +701,14 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
     clientAnswers: ClientAnswer[],
     storedQuestions: ShareQuestion[],
   ) {
-    if (!user || !extractResponse || !submittedTokenMap) return;
+    if (!user || !extractResponse || !submittedTokenMap || !activeBriefId) {
+      throw new Error('Brief is not ready to merge client answers.');
+    }
 
+    markClientLinkMergePending(activeBriefId, linkId);
+    setMergeState((current) => ({ ...current, running: true }));
     try {
-      // Apply all answers in one pure function call
       const mergeResult = mergeClientAnswers(auditItems, questions, storedQuestions, clientAnswers);
-
       const nextQuestions = questions.map((question) =>
         mergeResult.answeredQuestions.some((answered) => answered.id === question.id)
           ? { ...question, answer: mergeResult.answeredQuestions.find((a) => a.id === question.id)?.answer }
@@ -684,41 +720,23 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         setActiveView('review');
       }
 
-      // Save ONCE with the complete new state
-      setAuditItems(mergeResult.updatedItems);
-      
-      const nextVersionNumber = (versions.length || 1) + 1;
-      setVersions((current) => {
-        const history = current.length
-          ? current
-          : [createBriefVersion(crypto.randomUUID(), auditItems, extractResponse, 1, 'initial')];
-        return [
-          ...history,
-          createBriefVersion(
-            history[0].briefId,
-            mergeResult.updatedItems,
-            extractResponse,
-            history.length + 1,
-            'client_link',
-            history[history.length - 1],
-          ),
-        ];
-      });
-      
-      setQuestions(nextQuestions);
-      setMergedBannerMessage(
-        `Client answers were merged into Version ${nextVersionNumber} (${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} applied).`,
+      const versionResult = appendClientLinkVersion(
+        versions,
+        activeBriefId,
+        mergeResult.updatedItems,
+        extractResponse,
+        linkId,
       );
+      const nextVersionNumber = versionResult.version.versionNumber;
 
-      // Save to database
-      if (activeBriefId && user) {
+      if (versionResult.created) {
         const { payload, tokenMap: nextTokenMap } = buildBriefSavePayload({
           rawText,
           maskedReplies,
           extractResponse,
           auditItems: mergeResult.updatedItems,
-          versions,
-          questions,
+          versions: versionResult.versions,
+          questions: nextQuestions,
           agreedItems,
           scopeChanges,
           itemChanges,
@@ -739,38 +757,53 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
         setLastSavedAt(Date.now());
       }
 
-      // Mark as merged
-      if (supabase) {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData?.session?.access_token;
-        
-        if (token) {
-          const response = await fetch('/api/client-link', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ action: 'markMerged', linkId }),
-          });
+      setAuditItems(mergeResult.updatedItems);
+      setVersions(versionResult.versions);
+      setQuestions(nextQuestions);
+      setMergedBannerMessage(
+        `Client answers were merged into Version ${nextVersionNumber} (${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} applied).`,
+      );
 
-          if (!response.ok) {
-            console.error('Could not mark link as merged');
-          }
-        }
+      if (!supabase) throw new Error('Could not mark link as merged.');
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (sessionError || !token) throw new Error('Could not restore the session to mark the link as merged.');
+
+      const response = await fetch('/api/client-link', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: 'markMerged', linkId }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Could not mark link as merged.');
       }
 
-      // Show result message
-      const mergedSummary =
-        `Merged ${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} ` +
-        `(${mergeResult.leftOpenCount} left open, ${mergeResult.skippedCount} skipped)`;
-      setSaveStatus(mergedSummary);
-      showToast('Client answers merged into a new version');
+      if (versionResult.created) {
+        const mergedSummary =
+          `Merged ${mergeResult.mergedCount} ${mergeResult.mergedCount === 1 ? 'answer' : 'answers'} ` +
+          `(${mergeResult.leftOpenCount} left open, ${mergeResult.skippedCount} skipped)`;
+        setSaveStatus(mergedSummary);
+        showToast('Client answers merged into a new version');
+      } else {
+        setMergedBannerMessage(`Client answers were merged into Version ${nextVersionNumber}.`);
+      }
+      clearClientLinkMergePending(activeBriefId, linkId);
     } catch (error) {
       console.error('Merge client answers failed:', error);
       setSaveError('Could not merge answers. Please try again.');
       throw error;
+    } finally {
+      setMergeState((current) => ({ ...current, running: false }));
     }
+  }
+
+  function handleClientLinkFinished(linkId: string) {
+    clearClientLinkMergePending(activeBriefId, linkId);
+    setMergeState((current) => ({ ...current, running: false }));
   }
 
   function confirmQuestion(question: Question, confirmedValue: string) {
@@ -1456,7 +1489,12 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onChangeManualNotes={setManualNotes}
             onContinueManually={continueManually}
           />
-        ) : pendingQuestions.length === 0 && activeView === 'todo' ? (
+        ) : !briefContentLoaded ? (
+          <div className="loading-box" role="status" aria-live="polite">
+            <span className="spinner" aria-hidden="true" />
+            <span>Restoring brief…</span>
+          </div>
+        ) : detailsReady && activeView === 'todo' ? (
           <TodoPage
             title={todoTitle}
             description={projectDescription}
@@ -1478,7 +1516,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
             onMoveTask={moveTodoTask}
             onUndoAssumption={undoAssumption}
           />
-        ) : pendingQuestions.length === 0 ? (
+        ) : detailsReady ? (
           <DetailsPage
             rawText={rawText}
             visibleAuditItems={visibleAuditItems}
@@ -1559,6 +1597,7 @@ export default function BriefReadyFlow({ sampleData = false }: { sampleData?: bo
               void handleSaveBrief();
             }}
             onMergeClientAnswers={handleMergeClientAnswers}
+            onClientLinkFinished={handleClientLinkFinished}
           />
         )}
       </main>

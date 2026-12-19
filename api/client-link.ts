@@ -159,7 +159,14 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     return errorResponse(response, 413, 'REQUEST_TOO_LARGE');
   }
 
-  const rateStatus = checkClientLinkRateLimit(request, Date.now());
+  const parsedAction = actionSchema.safeParse(request.body);
+  if (!parsedAction.success) {
+    return errorResponse(response, 400, 'INVALID_REQUEST');
+  }
+
+  const rateStatus = parsedAction.data.action === 'status'
+    ? { allowed: true as const }
+    : checkClientLinkRateLimit(request, Date.now());
   if (!rateStatus.allowed) {
     response.setHeader('Retry-After', String(rateStatus.retryAfterSeconds));
     return errorResponse(response, 429, 'RATE_LIMITED');
@@ -180,11 +187,6 @@ export default async function handler(request: ApiRequest, response: ApiResponse
 
   if (!userId) {
     return errorResponse(response, 401, 'UNAUTHORIZED');
-  }
-
-  const parsedAction = actionSchema.safeParse(request.body);
-  if (!parsedAction.success) {
-    return errorResponse(response, 400, 'INVALID_REQUEST');
   }
 
   const action = parsedAction.data;

@@ -106,6 +106,7 @@ interface ScreenTwoProps {
   onSaveBrief?: () => void;
   onRetrySave?: () => void;
   onMergeClientAnswers?: (linkId: string, answers: ClientAnswer[], storedQuestions: ShareQuestion[]) => Promise<void>;
+  onClientLinkFinished?: (linkId: string) => void;
 }
 
 const SCOPE_KIND_LABELS: Record<ScopeDiffItem['kind'], string> = {
@@ -247,6 +248,7 @@ export function ScreenTwo({
   onSaveBrief,
   onRetrySave,
   onMergeClientAnswers,
+  onClientLinkFinished,
 }: ScreenTwoProps) {
   const confirmed = visibleAuditItems.filter((item) => item.label === 'Confirmed' && !item.deferred);
   const unclear = visibleAuditItems.filter((item) => item.label === 'Unclear' && !item.deferred);
@@ -274,6 +276,7 @@ export function ScreenTwo({
     questions: allQuestions.length > 0 ? allQuestions : pendingQuestions,
     auditItems,
     onMergeAnswers: onMergeClientAnswers,
+    onLinkFinished: onClientLinkFinished,
   });
 
   const effectiveLink = clientLinkStateOverride
